@@ -15,6 +15,9 @@
  **/
 
 import { createRoot } from 'react-dom/client';
+import '@ibm/plex/IBM-Plex-Sans-Condensed/fonts/split/woff2/IBMPlexSansCondensed-Light.css';
+import '@ibm/plex/IBM-Plex-Sans-Condensed/fonts/split/woff2/IBMPlexSansCondensed-Regular.css';
+import '@ibm/plex/IBM-Plex-Sans-Condensed/fonts/split/woff2/IBMPlexSansCondensed-SemiBold.css';
 import './index.scss';
 import App from './App';
 import { HashRouter as Router } from 'react-router-dom';

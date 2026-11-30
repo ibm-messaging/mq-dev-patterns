@@ -14,7 +14,9 @@
  * limitations under the License.
  **/
 
-@use '@carbon/react';
+@use '@carbon/react' with (
+  $font-path: '@ibm/plex'
+);
 @use '@carbon/ibm-products/scss/index-without-carbon-released-only.scss';
 @use '@carbon/react/scss/spacing' as *;
 @use '@carbon/react/scss/theme' as *;

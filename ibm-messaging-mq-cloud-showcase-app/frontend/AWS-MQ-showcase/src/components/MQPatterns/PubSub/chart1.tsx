@@ -20,7 +20,6 @@ import type { LineChartOptions } from '@carbon/charts';
 import '@carbon/charts/styles.css';
 import { CHART_COLORS } from '../../../utils/colors';
 import type { LineChartEntry } from '../../../types';
-import '../shared/chart.scss';
 
 interface Chart1Props {
   data: LineChartEntry[];

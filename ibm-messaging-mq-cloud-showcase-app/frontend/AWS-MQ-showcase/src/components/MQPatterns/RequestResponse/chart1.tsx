@@ -16,7 +16,6 @@
 
 import { LineChart } from '@carbon/charts-react';
 import '@carbon/charts/styles.css';
-import '../shared/chart.scss';
 import { ScaleTypes } from '@carbon/charts';
 import type { LineChartOptions } from '@carbon/charts';
 import type { LineChartEntry } from '../../../types';
