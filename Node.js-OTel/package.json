@@ -18,5 +18,8 @@
     "debug": "^4.4.1",
     "express": "^5.2.0",
     "ibmmq": "^2.1.10"
+  },
+  "allowScripts": {
+    "ibmmq": true
   }
 }
