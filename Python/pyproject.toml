@@ -5,7 +5,7 @@ description = "IBM MQ Python sample applications demonstrating core messaging pa
 requires-python = ">=3.9"
 
 # Runtime dependency — the ibmmq C extension that wraps the MQI.
-# No version pin here — uv.lock records the last-resolved version (currently 2.1.1).
+# No version pin here — uv.lock records the last-resolved version (currently 2.1.2).
 # To install exactly that version:  uv sync
 # To upgrade to the current latest:  uv sync --upgrade
 dependencies = [
