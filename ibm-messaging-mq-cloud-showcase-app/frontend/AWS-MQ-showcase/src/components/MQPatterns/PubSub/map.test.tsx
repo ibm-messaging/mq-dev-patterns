@@ -17,12 +17,39 @@
 // Tests the publish-subscribe canvas (PubSub/map.tsx). It checks that it shows
 // the sidebar and the nine default nodes. It checks that the connected
 // subscribers subscribe to their topic. It checks that dropping a publisher, a
-// subscriber or a topic adds a node with its own id. It checks that bad drops are
-// ignored. The API adapter and the toast library are mocked.
+// subscriber or a topic adds a node with its own id, and that the node lands
+// where it was dropped even when the canvas is offset on the page. It checks
+// that bad drops are ignored. It checks that only one node can be selected, so
+// dragging one node never moves the others. It checks the drag settings that
+// keep a node under the cursor: no auto-pan at the canvas edge and no drag
+// threshold. The API adapter and the toast library are mocked.
 
-import { act, fireEvent, render, waitFor } from '@testing-library/react';
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  waitFor,
+} from '@testing-library/react';
+import type { ComponentProps } from 'react';
 import Flow from './map';
 import useStore from './store';
+
+const flowProps = vi.hoisted(() => ({
+  current: {} as Record<string, unknown>,
+}));
+
+vi.mock('@xyflow/react', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@xyflow/react')>();
+  const { createElement } = await import('react');
+  return {
+    ...actual,
+    ReactFlow: (props: ComponentProps<typeof actual.ReactFlow>) => {
+      flowProps.current = props as Record<string, unknown>;
+      return createElement(actual.ReactFlow, props);
+    },
+  };
+});
 
 vi.mock('../../../adapters/API.adapter', () => ({
   default: class {
@@ -205,6 +232,124 @@ describe('PubSub canvas', () => {
           DEFAULT_NODE_COUNT + 1
         )
       );
+    });
+  });
+
+  describe('drop position', () => {
+    const CANVAS_LEFT = 200;
+    const CANVAS_TOP = 100;
+    const ZOOM = 0.9;
+
+    const dropAt = (
+      container: HTMLElement,
+      type: string,
+      clientX: number,
+      clientY: number
+    ) => {
+      const canvas = container.querySelector('.react-flow') as HTMLElement;
+      const event = createEvent.drop(canvas, {
+        dataTransfer: {
+          getData: (format: string) =>
+            format === 'application/reactflow' ? type : '',
+        },
+      });
+      Object.defineProperties(event, {
+        clientX: { value: clientX },
+        clientY: { value: clientY },
+      });
+      fireEvent(canvas, event);
+    };
+
+    let rectSpy: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      const original = Element.prototype.getBoundingClientRect;
+      rectSpy = vi
+        .spyOn(Element.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: Element) {
+          if (
+            this.classList.contains('react-flow') ||
+            this.classList.contains('reactflow-wrapper')
+          ) {
+            return new DOMRect(CANVAS_LEFT, CANVAS_TOP, 800, 600);
+          }
+          return original.call(this);
+        });
+    });
+
+    afterEach(() => {
+      rectSpy.mockRestore();
+    });
+
+    it.each(['producer', 'consumer', 'queue'])(
+      'places a dropped %s node under the cursor',
+      async (type) => {
+        const { container } = await renderFlow();
+
+        dropAt(container, type, 300, 200);
+
+        const nodes = useStore.getState().nodes;
+        const dropped = nodes[nodes.length - 1];
+        expect(dropped.position.x).toBeCloseTo((300 - CANVAS_LEFT) / ZOOM, 1);
+        expect(dropped.position.y).toBeCloseTo((200 - CANVAS_TOP) / ZOOM, 1);
+      }
+    );
+  });
+
+  describe('dragging a node', () => {
+    it('does not pan the canvas when a node is dragged to its edge', async () => {
+      await renderFlow();
+
+      expect(flowProps.current.autoPanOnNodeDrag).toBe(false);
+    });
+
+    it('starts dragging as soon as the node is pressed', async () => {
+      await renderFlow();
+
+      expect(flowProps.current.nodeDragThreshold).toBe(0);
+    });
+  });
+
+  describe('selecting nodes', () => {
+    const pressKey = (key: string, code: string) =>
+      fireEvent.keyDown(document, {
+        key,
+        code,
+        ctrlKey: key === 'Control',
+        metaKey: key === 'Meta',
+        shiftKey: key === 'Shift',
+      });
+
+    const selectWithKeyboard = (container: HTMLElement, nodeId: string) => {
+      const node = container.querySelector(
+        `.react-flow__node[data-id="${nodeId}"]`
+      ) as HTMLElement;
+      fireEvent.keyDown(node, { key: 'Enter' });
+    };
+
+    const selectedIds = () =>
+      useStore
+        .getState()
+        .nodes.filter((n) => n.selected)
+        .map((n) => n.id);
+
+    it('selects one node at a time when the multi-select key is held', async () => {
+      const { container } = await renderFlow();
+
+      pressKey('Control', 'ControlLeft');
+      pressKey('Meta', 'MetaLeft');
+      selectWithKeyboard(container, '2');
+      selectWithKeyboard(container, '5');
+
+      expect(selectedIds()).toEqual(['5']);
+    });
+
+    it('does not start a selection box when Shift is held', async () => {
+      const { container } = await renderFlow();
+
+      pressKey('Shift', 'ShiftLeft');
+
+      expect(container.querySelector('.react-flow__pane.selection')).toBeNull();
     });
   });
 
