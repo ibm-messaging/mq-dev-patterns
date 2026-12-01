@@ -248,6 +248,13 @@ export interface LineChartEntry {
   value: number;
 }
 
+// Point of the P2P depth-over-time line chart.
+export interface DepthSeriesEntry {
+  group: string;
+  date: Date;
+  value: number;
+}
+
 export interface BarChartEntry {
   group: string;
   key: string;

@@ -14,94 +14,76 @@
  * limitations under the License.
  **/
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Grid, Column } from '@carbon/react';
-import Chart1 from './chart1';
-import Chart2 from './chart2';
+import DepthLineChart from './DepthLineChart';
+import DepthBarChart from './DepthBarChart';
 import './index.scss';
 import Flow from './map';
 import useStore from './store';
-import type { LineChartEntry, BarChartEntry, QueueDepth } from '../../../types';
+import useQueueDepthPoller from '../../../hooks/useQueueDepthPoller';
+import {
+  HOLD_TICKS,
+  buildSnapshot,
+  findNearLimit,
+  highestMaxDepth,
+  toBarData,
+  writeTick,
+} from './chartData';
+import type { DepthSeriesEntry } from '../../../types';
 
-interface ChartState {
-  dataChart1: LineChartEntry[];
-  dataChart2: BarChartEntry[];
-  time: number;
-}
+const TICK_MS = 15000;
 
 const PointPointIndex = () => {
-  const [{ dataChart1, dataChart2 }, setChartState] = useState<ChartState>({
-    dataChart1: [],
-    dataChart2: [],
-    time: 1,
-  });
-  const _result = useStore((state) => state.queueData);
-  const currentQueues = useStore((state) => state.getQueuesNodes);
-  const [initTime, setInitTime] = useState(true);
-  // Queue.node publishes a new array every 3 s. The 15 s interval reads the
-  // latest one from here so it does not have to be recreated on every publish.
-  const latestResult = useRef(_result);
-  latestResult.current = _result;
+  useQueueDepthPoller(useStore);
 
-  const updateChart = (result: QueueDepth[]) => {
-    setChartState((prev) => {
-      const { time } = prev;
-      let _dataChart1 = prev.dataChart1;
-      let _dataChart2 = prev.dataChart2;
+  const nodes = useStore((state) => state.nodes);
+  const nodeDepths = useStore((state) => state.nodeDepths);
+  const queueData = useStore((state) => state.queueData);
 
-      result.forEach((queue) => {
-        const isOnTheScreen = currentQueues().find(
-          (x) => x.data.queueName === queue.name
-        );
-        const alreadyRenderedChart1 = _dataChart1.find(
-          (x) => x.group === queue.name && x.time === time
-        );
-        const alreadyRenderedChart2 = _dataChart2.find(
-          (x) => x.key === queue.name
-        );
-        const group = queue.name;
-        const depth = parseInt(String(queue.depth));
+  const snapshot = useMemo(
+    () => buildSnapshot(nodes, nodeDepths, queueData),
+    [nodes, nodeDepths, queueData]
+  );
 
-        if (isOnTheScreen && !alreadyRenderedChart1) {
-          const entry: LineChartEntry = { group, time, value: depth };
-          _dataChart1 = [..._dataChart1, entry];
-        }
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
 
-        if (!isOnTheScreen && alreadyRenderedChart2) {
-          _dataChart2 = _dataChart2.filter((x) => x.key !== queue.name);
-        } else if (alreadyRenderedChart2) {
-          _dataChart2 = _dataChart2.map((e) =>
-            e.key === queue.name ? { ...e, value: depth } : e
-          );
-        } else if (isOnTheScreen) {
-          _dataChart2 = [
-            ..._dataChart2,
-            { group: 'QUEUE ' + group, key: group, value: depth },
-          ];
-        }
-      });
+  const [series, setSeries] = useState<DepthSeriesEntry[]>([]);
 
-      return {
-        dataChart1: _dataChart1,
-        dataChart2: _dataChart2,
-        time: time + 1,
-      };
-    });
-  };
+  const tickRef = useRef<Date | null>(null);
+
+  useEffect(() => {
+    if (!snapshot.length && !tickRef.current) return;
+    tickRef.current ??= new Date();
+    const tick = tickRef.current;
+    setSeries((prev) => writeTick(prev, snapshot, tick));
+  }, [snapshot]);
+
+  const alert = useMemo(() => findNearLimit(snapshot), [snapshot]);
+  const [threshold, setThreshold] = useState<number | null>(null);
+  const holdRef = useRef(0);
+
+  useEffect(() => {
+    if (!alert) return;
+    holdRef.current = HOLD_TICKS;
+    setThreshold(highestMaxDepth(snapshot));
+  }, [alert, snapshot]);
 
   useEffect(() => {
     const interval = setInterval(() => {
-      updateChart(latestResult.current);
-    }, 15000);
+      const tick = new Date();
+      tickRef.current = tick;
+      setSeries((prev) => writeTick(prev, snapshotRef.current, tick));
+      if (!findNearLimit(snapshotRef.current)) {
+        holdRef.current -= 1;
+        if (holdRef.current <= 0) setThreshold(null);
+      }
+    }, TICK_MS);
     return () => clearInterval(interval);
   }, []);
 
-  useEffect(() => {
-    if (_result.length && initTime) {
-      updateChart(_result);
-      setInitTime(false);
-    }
-  }, [_result]);
+  const barData = useMemo(() => toBarData(snapshot), [snapshot]);
 
   return (
     <Grid condensed>
@@ -110,16 +92,21 @@ const PointPointIndex = () => {
           <Flow />
         </div>
 
-        <Column md={8} lg={16} sm={4}>
-          <Grid className="chartSection">
-            <Column md={7} lg={{ offset: 1 }} sm={3}>
-              <Chart1 data={dataChart1} />
-            </Column>
-            <Column md={8} lg={{ offset: 8 }} sm={3}>
-              <Chart2 data={dataChart2} />
-            </Column>
-          </Grid>
-        </Column>
+        <Grid className="chartSection">
+          <Column lg={16} md={8} sm={4}>
+            <p role="status" className="chartAlert">
+              {alert
+                ? `${alert.name} is at ${alert.percent}% of max depth (${alert.depth} / ${alert.maxDepth})`
+                : ''}
+            </p>
+          </Column>
+          <Column lg={8} md={8} sm={4}>
+            <DepthLineChart data={series} threshold={threshold} />
+          </Column>
+          <Column lg={8} md={8} sm={4}>
+            <DepthBarChart data={barData} threshold={threshold} />
+          </Column>
+        </Grid>
       </Column>
     </Grid>
   );

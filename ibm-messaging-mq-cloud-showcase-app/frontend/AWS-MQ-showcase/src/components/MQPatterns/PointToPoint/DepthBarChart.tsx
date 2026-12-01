@@ -20,25 +20,33 @@ import type { BarChartOptions } from '@carbon/charts';
 import '@carbon/charts/styles.css';
 import { CHART_COLORS } from '../../../utils/colors';
 import type { BarChartEntry } from '../../../types';
-import '../shared/chart.scss';
+import { emptyAxisDomain } from './chartData';
 
-interface Chart2Props {
+interface DepthBarChartProps {
   data: BarChartEntry[];
+  threshold: number | null;
 }
 
-const DEFAULTOPTION: BarChartOptions = {
-  title: 'Queue Manager 1',
+const buildOptions = (
+  threshold: number | null,
+  domain: [number, number] | undefined
+): BarChartOptions => ({
+  title: 'Current queue depth',
   axes: {
     left: {
       mapsTo: 'value',
       title: 'Queues depth',
-      thresholds: [
-        {
-          value: 5000,
-          label: 'Max depth',
-          fillColor: CHART_COLORS.THRESHOLD,
-        },
-      ],
+      ...(domain && { domain }),
+      thresholds:
+        threshold === null
+          ? []
+          : [
+              {
+                value: threshold,
+                label: 'Max depth',
+                fillColor: CHART_COLORS.THRESHOLD,
+              },
+            ],
     },
     bottom: {
       scaleType: ScaleTypes.LABELS,
@@ -47,11 +55,21 @@ const DEFAULTOPTION: BarChartOptions = {
     },
   },
   height: '400px',
+});
+
+const DepthBarChart = ({ data, threshold }: DepthBarChartProps) => {
+  const domain = emptyAxisDomain(data.map((e) => e.value));
+  return (
+    <div className="chartFrame">
+      <GroupedBarChart
+        // Remount: Carbon would keep the fixed domain once data arrives.
+        key={domain ? 'empty' : 'data'}
+        data={data}
+        options={buildOptions(threshold, domain)}
+      />
+      {!data.length && <p className="chartEmpty">No data</p>}
+    </div>
+  );
 };
 
-const Chart2 = ({ data }: Chart2Props) => {
-  if (!data.length) return null;
-  return <GroupedBarChart data={data} options={DEFAULTOPTION} />;
-};
-
-export default Chart2;
+export default DepthBarChart;
