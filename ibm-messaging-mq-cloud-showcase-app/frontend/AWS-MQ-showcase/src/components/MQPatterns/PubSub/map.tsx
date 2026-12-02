@@ -14,7 +14,7 @@
  * limitations under the License.
  **/
 
-import { useCallback, useRef, useState, type DragEvent } from 'react';
+import { useCallback, useState, type DragEvent } from 'react';
 import {
   ReactFlow,
   Controls,
@@ -51,7 +51,6 @@ function Flow() {
 
   const _addNode = useStore((state) => state.addNode);
 
-  const reactFlowWrapper = useRef<HTMLDivElement>(null);
   const [reactFlowInstance, setReactFlowInstance] =
     useState<ReactFlowInstance | null>(null);
 
@@ -59,16 +58,15 @@ function Flow() {
     (event: DragEvent<HTMLDivElement>) => {
       event.preventDefault();
 
-      if (!reactFlowWrapper.current || !reactFlowInstance) return;
+      if (!reactFlowInstance) return;
 
-      const reactFlowBounds = reactFlowWrapper.current.getBoundingClientRect();
       const type = event.dataTransfer.getData('application/reactflow');
 
       if (!type) return;
 
       const position = reactFlowInstance.screenToFlowPosition({
-        x: event.clientX - reactFlowBounds.left,
-        y: event.clientY - reactFlowBounds.top,
+        x: event.clientX,
+        y: event.clientY,
       });
 
       if (type === 'producer') {
@@ -132,7 +130,7 @@ function Flow() {
     <div className="dndflow">
       <ReactFlowProvider>
         <Sidebar />
-        <div className="reactflow-wrapper" ref={reactFlowWrapper}>
+        <div className="reactflow-wrapper">
           <ReactFlow
             nodes={nodes}
             edges={edges}
@@ -142,6 +140,10 @@ function Flow() {
             onDragOver={onDragOver}
             onInit={setReactFlowInstance}
             onConnect={onConnect}
+            multiSelectionKeyCode={null}
+            selectionKeyCode={null}
+            autoPanOnNodeDrag={false}
+            nodeDragThreshold={0}
             nodeTypes={nodeTypes}
             edgeTypes={edgeTypes}
             className="touchdevice-flow"
