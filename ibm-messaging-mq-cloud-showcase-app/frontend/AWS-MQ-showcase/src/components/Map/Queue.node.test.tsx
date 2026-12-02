@@ -14,34 +14,16 @@
  * limitations under the License.
  **/
 
-// Tests the Queue node (Map/Queue.node.tsx). It checks the queue name, label
-// and depth. It checks that depths are polled every 3 seconds. It checks the
-// error toasts, the local depth and the info popover, including closing it
-// with Escape and with an outside click. It checks the delete button. The API
-// adapter and the toast library are mocked.
+// Tests the Queue node: label, depth read from the store, local depth, info
+// popover and delete button.
 
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactFlowProvider } from '@xyflow/react';
 import type { NodeProps } from '@xyflow/react';
-import { toast } from 'react-toastify';
 import QueueNode from './Queue.node';
 import useStore from '../MQPatterns/PointToPoint/store';
 import type { QueueFlowNode } from '../../types';
-
-const adapter = vi.hoisted(() => ({
-  getAllDepths: vi.fn(),
-}));
-
-vi.mock('../../adapters/API.adapter', () => ({
-  default: class {
-    getAllDepths = adapter.getAllDepths;
-  },
-}));
-
-vi.mock('react-toastify', () => ({
-  toast: { error: vi.fn() },
-}));
 
 const QUEUE_NAME = 'DEV.QUEUE.1';
 const QUEUE_ID = '3';
@@ -74,12 +56,6 @@ const tree = (data?: Partial<QueueData>) => (
 
 const renderQueue = (data?: Partial<QueueData>) => render(tree(data));
 
-/** Advances fake timers and lets the awaited poll finish. */
-const advance = (ms: number) =>
-  act(async () => {
-    await vi.advanceTimersByTimeAsync(ms);
-  });
-
 const getInfoButton = () =>
   screen.queryByRole('button', { name: 'Messages waiting in queue' });
 
@@ -87,9 +63,6 @@ describe('QueueNode', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     useStore.setState(useStore.getInitialState(), true);
-    adapter.getAllDepths.mockResolvedValue([
-      { name: QUEUE_NAME, depth: 0, maxDepth: 5000 },
-    ]);
   });
 
   afterEach(() => {
@@ -133,45 +106,22 @@ describe('QueueNode', () => {
     });
   });
 
-  describe('polling', () => {
-    it('does not poll before the first 3 seconds', async () => {
+  describe('depth from the store', () => {
+    it('does not call the API itself: the page poller fills the store', () => {
       renderQueue();
 
-      await advance(2999);
-
-      expect(adapter.getAllDepths).not.toHaveBeenCalled();
+      expect(vi.getTimerCount()).toBe(0);
     });
 
-    it('polls the depths every 3 seconds', async () => {
+    it('shows the depth and max depth the store holds for this queue', () => {
+      useStore.setState({
+        nodeDepths: { [QUEUE_ID]: 7 },
+        queueData: [
+          { name: 'OTHER.QUEUE', depth: 99, maxDepth: 10 },
+          { name: QUEUE_NAME, depth: 7, maxDepth: 100 },
+        ],
+      });
       renderQueue();
-
-      await advance(3000);
-      expect(adapter.getAllDepths).toHaveBeenCalledTimes(1);
-      expect(adapter.getAllDepths).toHaveBeenCalledWith(false);
-
-      await advance(3000);
-      expect(adapter.getAllDepths).toHaveBeenCalledTimes(2);
-    });
-
-    it('stops polling when the node is removed', async () => {
-      const { unmount } = renderQueue();
-      await advance(3000);
-      adapter.getAllDepths.mockClear();
-
-      unmount();
-      await advance(9000);
-
-      expect(adapter.getAllDepths).not.toHaveBeenCalled();
-    });
-
-    it('shows the depth and max depth reported for this queue', async () => {
-      adapter.getAllDepths.mockResolvedValue([
-        { name: 'OTHER.QUEUE', depth: 99, maxDepth: 10 },
-        { name: QUEUE_NAME, depth: 7, maxDepth: 100 },
-      ]);
-      renderQueue();
-
-      await advance(3000);
 
       expect(screen.getByText('7 / 100 msgs')).toBeInTheDocument();
       expect(screen.getByText('Max depth:').parentElement).toHaveTextContent(
@@ -179,121 +129,27 @@ describe('QueueNode', () => {
       );
     });
 
-    it('keeps the default max depth when the API does not send one', async () => {
-      adapter.getAllDepths.mockResolvedValue([{ name: QUEUE_NAME, depth: 2 }]);
+    it('keeps the default max depth when the store has none for this queue', () => {
+      useStore.setState({
+        nodeDepths: { [QUEUE_ID]: 2 },
+        queueData: [{ name: 'OTHER.QUEUE', depth: 3, maxDepth: 10 }],
+      });
       renderQueue();
-
-      await advance(3000);
 
       expect(screen.getByText('2 / 5000 msgs')).toBeInTheDocument();
     });
 
-    it('stores the depths in the store', async () => {
-      const depths = [{ name: QUEUE_NAME, depth: 4, maxDepth: 5000 }];
-      adapter.getAllDepths.mockResolvedValue(depths);
+    it('follows the store when the poller writes new depths', () => {
       renderQueue();
 
-      await advance(3000);
+      act(() => {
+        useStore
+          .getState()
+          .updateQueueData([{ name: QUEUE_NAME, depth: 4, maxDepth: 50 }]);
+        useStore.getState().setNodeDepth(QUEUE_ID, 4);
+      });
 
-      const state = useStore.getState();
-      expect(state.queueData).toEqual(depths);
-      expect(state.nodeDepths[QUEUE_ID]).toBe(4);
-      expect(state.localDepths[QUEUE_ID]).toBe(4);
-    });
-
-    it('ignores a response that has no entry for this queue', async () => {
-      adapter.getAllDepths.mockResolvedValue([
-        { name: 'OTHER.QUEUE', depth: 3 },
-      ]);
-      renderQueue();
-
-      await advance(3000);
-
-      expect(screen.getByText('0 / 5000 msgs')).toBeInTheDocument();
-      expect(useStore.getState().queueData).toEqual([]);
-    });
-
-    it('animates the outgoing edge for a second when the depth drops', async () => {
-      adapter.getAllDepths.mockResolvedValueOnce([
-        { name: QUEUE_NAME, depth: 5 },
-      ]);
-      adapter.getAllDepths.mockResolvedValue([{ name: QUEUE_NAME, depth: 4 }]);
-      renderQueue();
-      const edgeAnimated = () =>
-        useStore.getState().edges.find((e) => e.id === '3-2')?.animated;
-
-      await advance(3000);
-      expect(edgeAnimated()).toBe(false);
-
-      await advance(3000);
-      expect(edgeAnimated()).toBe(true);
-
-      await advance(1000);
-      expect(edgeAnimated()).toBe(false);
-    });
-
-    it('does not animate when the depth grows', async () => {
-      adapter.getAllDepths.mockResolvedValueOnce([
-        { name: QUEUE_NAME, depth: 1 },
-      ]);
-      adapter.getAllDepths.mockResolvedValue([{ name: QUEUE_NAME, depth: 3 }]);
-      renderQueue();
-
-      await advance(6000);
-
-      expect(
-        useStore.getState().edges.find((e) => e.id === '3-2')?.animated
-      ).toBe(false);
-    });
-  });
-
-  describe('error toasts', () => {
-    // Error code 525 shows a "queue manager not reachable" message.
-    it('tells the user the queue manager is unreachable on 525', async () => {
-      adapter.getAllDepths.mockResolvedValue(525);
-      renderQueue();
-
-      await advance(3000);
-
-      expect(toast.error).toHaveBeenCalledWith(
-        'The queue manager is not reachable.'
-      );
-    });
-
-    // Error code 505 shows a "backend not reachable" message.
-    it('tells the user the backend is unreachable on 505', async () => {
-      adapter.getAllDepths.mockResolvedValue(505);
-      renderQueue();
-
-      await advance(3000);
-
-      expect(toast.error).toHaveBeenCalledWith(
-        'The backend server is not reachable.'
-      );
-    });
-
-    it('keeps polling after an error', async () => {
-      adapter.getAllDepths.mockResolvedValueOnce(505);
-      adapter.getAllDepths.mockResolvedValue([{ name: QUEUE_NAME, depth: 6 }]);
-      renderQueue();
-
-      await advance(6000);
-
-      expect(adapter.getAllDepths).toHaveBeenCalledTimes(2);
-      expect(screen.getByText('6 / 5000 msgs')).toBeInTheDocument();
-    });
-
-    // If a request throws, it is logged (no toast) and polling continues.
-    it('keeps polling when the adapter throws', async () => {
-      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
-      adapter.getAllDepths.mockRejectedValueOnce(new Error('boom'));
-      renderQueue();
-
-      await advance(6000);
-
-      expect(log).toHaveBeenCalled();
-      expect(adapter.getAllDepths).toHaveBeenCalledTimes(2);
-      expect(toast.error).not.toHaveBeenCalled();
+      expect(screen.getByText('4 / 50 msgs')).toBeInTheDocument();
     });
   });
 
