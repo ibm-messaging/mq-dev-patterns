@@ -8,13 +8,13 @@ resolution-markers = [
 
 [[package]]
 name = "ibmmq"
-version = "2.1.1"
+version = "2.1.2"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/1c/34/062ed9dcb9a2f4e97d80eeb6107e8e5646394086265f2b6af1c15fd23cd1/ibmmq-2.1.1.tar.gz", hash = "sha256:77de66a2dbe398cf332790f05d31573f940c00c5967a7183b2344f84ebfbbee3", size = 438072, upload-time = "2026-09-03T09:38:43.236Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/63/68/d495039aa3502748813e31e8916f0d66a167dfc6f5429ba02a1e820f29b5/ibmmq-2.1.2.tar.gz", hash = "sha256:b9fc092f9ffa2ddf03e49558c726f458cab9e74a260a0cc2da2b944f5a27adcc", size = 438267, upload-time = "2026-10-13T11:29:35.001Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7d/4c/9bf1544d1f6577fa29250b8ee451893a1d63459c348a01f49b850d63b548/ibmmq-2.1.1-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:acb2d19d16e532ad55738a94c45f97e06181bca4b9dc2cf097970f4a67cf2714", size = 396449, upload-time = "2026-09-03T09:38:36.893Z" },
-    { url = "https://files.pythonhosted.org/packages/fb/e6/2738fba658a89ff4f12ef87141cafcb9489c7ccb56f14cde976d8b1974e3/ibmmq-2.1.1-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:979a014333bfd51878155b29b41ebc51e02ec779efa5ba702f110b08f636b980", size = 438393, upload-time = "2026-09-03T09:38:38.927Z" },
-    { url = "https://files.pythonhosted.org/packages/17/09/c1f756becce639a92d8d6d087147538d24e19c1301380079b40eae04baaa/ibmmq-2.1.1-cp39-abi3-win_amd64.whl", hash = "sha256:db877ab40d4f93d8afdef972ed8fad314acb89817fdbaa8367390604adb33cc6", size = 401239, upload-time = "2026-09-03T09:38:40.985Z" },
+    { url = "https://files.pythonhosted.org/packages/ff/87/9f41239c05b021d6872a06606eba9c10d5c26319e43a21e1874a4817caac/ibmmq-2.1.2-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:886027536575607e0f5ab5c6d691aa66565420b725098f7d95cc8352aca16ad1", size = 396587, upload-time = "2026-10-13T11:29:28.8Z" },
+    { url = "https://files.pythonhosted.org/packages/0a/8a/4e79f8ce4a02379f5847a72bc94502c6e077438a299a659681a64eccd458/ibmmq-2.1.2-cp39-abi3-manylinux_2_28_x86_64.whl", hash = "sha256:f6dbaf11fffc59cd92da76b1ff05e648050e830e9856e5ee9fda9747d9a2d989", size = 438526, upload-time = "2026-10-13T11:29:30.849Z" },
+    { url = "https://files.pythonhosted.org/packages/df/68/7e38be9e6291a043f0f7ac40fbc7346a033efc34f2de2506fa6581df507e/ibmmq-2.1.2-cp39-abi3-win_amd64.whl", hash = "sha256:d9b9331d7d571ef5f3d1fff996918b2b7bf0b5218d8e00cb0da47bba17b2efdf", size = 401394, upload-time = "2026-10-13T11:29:32.964Z" },
 ]
 
 [[package]]
