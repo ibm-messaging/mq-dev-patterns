@@ -14,8 +14,9 @@
  * limitations under the License.
  **/
 
+// Load Plex Sans and Mono from the IBM CDN instead of bundling them
 @use '@carbon/react' with (
-  $font-path: '@ibm/plex'
+  $use-akamai-cdn: true
 );
 @use '@carbon/ibm-products/scss/index-without-carbon-released-only.scss';
 @use '@carbon/react/scss/spacing' as *;
