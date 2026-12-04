@@ -20,7 +20,6 @@ import type { BarChartOptions } from '@carbon/charts';
 import '@carbon/charts/styles.css';
 import { CHART_COLORS } from '../../../utils/colors';
 import type { BarChartEntry } from '../../../types';
-import '../shared/chart.scss';
 
 interface Chart2Props {
   data: BarChartEntry[];

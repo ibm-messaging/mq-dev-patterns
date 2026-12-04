@@ -14,36 +14,55 @@
  * limitations under the License.
  **/
 
-// Tests the point-to-point page (PointToPoint/index.tsx). It checks that the page
-// shows the canvas and no chart before there is queue data. It checks that the
-// charts are drawn when the first data arrives. It checks that the line chart
-// gets a new point every 15 seconds. It checks a queue removed from the canvas.
-// It checks that the timer stops on unmount. The canvas and the charts library
-// are mocked.
+// Tests the point-to-point page (PointToPoint/index.tsx): the charts follow the
+// polled depth, tick every 15 s, keep 30 ticks, and show the max depth line and
+// alert. The canvas, the poller and the charts library are mocked.
 
 import { act, render, screen } from '@testing-library/react';
 import PointPointIndex from './index';
 import useStore from './store';
-import type { QueueDepth } from '../../../types';
+import useQueueDepthPoller from '../../../hooks/useQueueDepthPoller';
+import { HOLD_TICKS, MAX_POINTS } from './chartData';
 
 vi.mock('./map', () => ({ default: () => <div data-testid="flow" /> }));
 
+vi.mock('../../../hooks/useQueueDepthPoller', () => ({ default: vi.fn() }));
+
+type ChartMockProps = {
+  data: unknown;
+  options: { axes: { left: { thresholds: { value: number }[] } } };
+};
+
+const thresholdOf = ({ options }: ChartMockProps) =>
+  options.axes.left.thresholds[0]?.value ?? '';
+
 vi.mock('@carbon/charts-react', () => ({
-  LineChart: ({ data }: { data: unknown }) => (
-    <div data-testid="line-chart">{JSON.stringify(data)}</div>
+  LineChart: (props: ChartMockProps) => (
+    <div data-testid="line-chart" data-threshold={thresholdOf(props)}>
+      {JSON.stringify(props.data)}
+    </div>
   ),
-  GroupedBarChart: ({ data }: { data: unknown }) => (
-    <div data-testid="bar-chart">{JSON.stringify(data)}</div>
+  GroupedBarChart: (props: ChartMockProps) => (
+    <div data-testid="bar-chart" data-threshold={thresholdOf(props)}>
+      {JSON.stringify(props.data)}
+    </div>
   ),
 }));
 
 const QUEUE = 'DEV.QUEUE.1';
+const QUEUE_NODE_ID = '3';
+const TICK_MS = 15000;
 
 const chartData = (testId: string) =>
   JSON.parse(screen.getByTestId(testId).textContent ?? '[]');
 
-const publish = (data: QueueDepth[]) =>
-  act(() => useStore.getState().updateQueueData(data));
+const setDepth = (depth: number) =>
+  act(() => useStore.getState().setNodeDepth(QUEUE_NODE_ID, depth));
+
+const setMaxDepth = (maxDepth: number) =>
+  act(() =>
+    useStore.getState().updateQueueData([{ name: QUEUE, depth: 0, maxDepth }])
+  );
 
 const tick = (ms: number) => act(() => vi.advanceTimersByTime(ms));
 
@@ -55,132 +74,191 @@ describe('PointToPoint index', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.clearAllMocks();
   });
 
-  describe('before any queue data', () => {
-    it('shows the flow', () => {
+  describe('before any depth is known', () => {
+    it('shows the flow and starts the depth poller on this store', () => {
       render(<PointPointIndex />);
 
       expect(screen.getByTestId('flow')).toBeInTheDocument();
+      expect(useQueueDepthPoller).toHaveBeenCalledWith(useStore);
     });
 
-    it('shows no chart', () => {
+    it('shows both charts empty, with a "No data" note on each', () => {
       render(<PointPointIndex />);
 
-      expect(screen.queryByTestId('line-chart')).not.toBeInTheDocument();
-      expect(screen.queryByTestId('bar-chart')).not.toBeInTheDocument();
+      expect(chartData('line-chart')).toEqual([]);
+      expect(chartData('bar-chart')).toEqual([]);
+      expect(screen.getAllByText('No data')).toHaveLength(2);
     });
 
-    it('does not draw anything on the 15 s tick without data', () => {
+    it('draws nothing on the 15 s tick', () => {
       render(<PointPointIndex />);
 
-      tick(15000);
+      tick(TICK_MS);
 
-      expect(screen.queryByTestId('line-chart')).not.toBeInTheDocument();
+      expect(chartData('line-chart')).toEqual([]);
     });
   });
 
-  describe('first queue data', () => {
+  describe('first depth', () => {
     it('draws both charts straight away, without waiting 15 s', () => {
       render(<PointPointIndex />);
 
-      publish([{ name: QUEUE, depth: 3 }]);
+      setDepth(3);
 
       expect(chartData('line-chart')).toEqual([
-        { group: QUEUE, time: 1, value: 3 },
+        { group: QUEUE, date: expect.any(String), value: 3 },
       ]);
       expect(chartData('bar-chart')).toEqual([
-        { group: `QUEUE ${QUEUE}`, key: QUEUE, value: 3 },
+        { group: QUEUE, key: QUEUE, value: 3 },
       ]);
+      expect(screen.queryByText('No data')).not.toBeInTheDocument();
     });
 
     it('turns a depth sent as text into a number', () => {
       render(<PointPointIndex />);
 
-      publish([{ name: QUEUE, depth: '7' as unknown as number }]);
+      setDepth('7' as unknown as number);
 
       expect(chartData('bar-chart')[0].value).toBe(7);
     });
 
-    it('leaves out queues that are not on the canvas', () => {
+    it('ignores a send or a consume until the next poll reports the depth', () => {
       render(<PointPointIndex />);
+      setDepth(2);
 
-      publish([
-        { name: QUEUE, depth: 1 },
-        { name: 'DEV.QUEUE.3', depth: 9 },
-      ]);
+      act(() => useStore.setState({ localDepths: { [QUEUE_NODE_ID]: 5 } }));
 
-      expect(chartData('line-chart')).toHaveLength(1);
-      expect(chartData('bar-chart')).toHaveLength(1);
+      expect(chartData('bar-chart')[0].value).toBe(2);
     });
   });
 
   describe('15 s interval', () => {
-    // The line chart gets a new point every 15 seconds.
-    it('adds a point to the line chart for the next time step', () => {
+    it('adds a point to the line chart for the next tick', () => {
       render(<PointPointIndex />);
-      publish([{ name: QUEUE, depth: 3 }]);
+      setDepth(3);
 
-      tick(15000);
+      tick(TICK_MS);
 
-      expect(chartData('line-chart')).toEqual([
-        { group: QUEUE, time: 1, value: 3 },
-        { group: QUEUE, time: 2, value: 3 },
-      ]);
+      const line = chartData('line-chart');
+      expect(line).toHaveLength(2);
+      expect(line.map((e: { value: number }) => e.value)).toEqual([3, 3]);
+      expect(new Date(line[1].date).getTime()).toBeGreaterThan(
+        new Date(line[0].date).getTime()
+      );
     });
 
-    it('updates the bar of a queue in place instead of adding another', () => {
+    it('overwrites the point inside the same tick: the latest value wins', () => {
       render(<PointPointIndex />);
-      publish([{ name: QUEUE, depth: 3 }]);
-      publish([{ name: QUEUE, depth: 8 }]);
-
-      tick(15000);
-
-      expect(chartData('bar-chart')).toEqual([
-        { group: `QUEUE ${QUEUE}`, key: QUEUE, value: 8 },
-      ]);
-    });
-
-    it('keeps adding points while queue data arrives every 3 s', () => {
-      render(<PointPointIndex />);
-
-      for (let i = 0; i < 20; i++) {
-        publish([{ name: QUEUE, depth: i }]);
-        tick(3000);
-      }
-
-      expect(chartData('line-chart').length).toBeGreaterThan(1);
-    });
-
-    it('does not fire before 15 s have passed', () => {
-      render(<PointPointIndex />);
-      publish([{ name: QUEUE, depth: 3 }]);
-
-      tick(14999);
+      setDepth(3);
+      tick(3000);
+      setDepth(8);
 
       expect(chartData('line-chart')).toHaveLength(1);
+      expect(chartData('line-chart')[0].value).toBe(8);
+      expect(chartData('bar-chart')).toEqual([
+        { group: QUEUE, key: QUEUE, value: 8 },
+      ]);
+    });
+
+    it('does not add a point before 15 s have passed', () => {
+      render(<PointPointIndex />);
+      setDepth(3);
+
+      tick(TICK_MS - 1);
+
+      expect(chartData('line-chart')).toHaveLength(1);
+    });
+
+    it('keeps only the last 30 ticks', () => {
+      render(<PointPointIndex />);
+      setDepth(3);
+
+      for (let i = 0; i < MAX_POINTS + 5; i++) tick(TICK_MS);
+
+      expect(chartData('line-chart')).toHaveLength(MAX_POINTS);
+    });
+  });
+
+  describe('max depth line', () => {
+    it('is hidden while the queue is below 80% of its max depth', () => {
+      render(<PointPointIndex />);
+      setMaxDepth(100);
+
+      setDepth(79);
+
+      expect(screen.getByTestId('line-chart')).toHaveAttribute(
+        'data-threshold',
+        ''
+      );
+      expect(screen.getByTestId('bar-chart')).toHaveAttribute(
+        'data-threshold',
+        ''
+      );
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+    });
+
+    it('appears on both charts with an alert at 80% of the max depth', () => {
+      render(<PointPointIndex />);
+      setMaxDepth(100);
+
+      setDepth(85);
+
+      expect(screen.getByTestId('line-chart')).toHaveAttribute(
+        'data-threshold',
+        '100'
+      );
+      expect(screen.getByTestId('bar-chart')).toHaveAttribute(
+        'data-threshold',
+        '100'
+      );
+      expect(screen.getByRole('status')).toHaveTextContent(
+        `${QUEUE} is at 85% of max depth (85 / 100)`
+      );
+    });
+
+    it('stays for 3 ticks after the depth drops, then goes', () => {
+      render(<PointPointIndex />);
+      setMaxDepth(100);
+      setDepth(90);
+      setDepth(10);
+
+      expect(screen.getByRole('status')).toBeEmptyDOMElement();
+      for (let i = 0; i < HOLD_TICKS - 1; i++) {
+        tick(TICK_MS);
+        expect(screen.getByTestId('line-chart')).toHaveAttribute(
+          'data-threshold',
+          '100'
+        );
+      }
+
+      tick(TICK_MS);
+
+      expect(screen.getByTestId('line-chart')).toHaveAttribute(
+        'data-threshold',
+        ''
+      );
     });
   });
 
   describe('queue removed from the canvas', () => {
-    it('drops its bar but keeps its history in the line chart', () => {
+    it('drops its bar and its line', () => {
       render(<PointPointIndex />);
-      publish([{ name: QUEUE, depth: 3 }]);
-      act(() => useStore.getState().onDeleteNode('3', true));
+      setDepth(3);
 
-      publish([{ name: QUEUE, depth: 3 }]);
-      tick(15000);
+      act(() => useStore.getState().onDeleteNode(QUEUE_NODE_ID, true));
+      tick(TICK_MS);
 
-      expect(screen.queryByTestId('bar-chart')).not.toBeInTheDocument();
-      expect(chartData('line-chart')).toEqual([
-        { group: QUEUE, time: 1, value: 3 },
-      ]);
+      expect(chartData('bar-chart')).toEqual([]);
+      expect(chartData('line-chart')).toEqual([]);
     });
   });
 
   it('stops the interval when it is unmounted', () => {
     const { unmount } = render(<PointPointIndex />);
-    publish([{ name: QUEUE, depth: 3 }]);
+    setDepth(3);
 
     unmount();
 
