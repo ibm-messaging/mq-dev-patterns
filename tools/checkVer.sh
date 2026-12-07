@@ -34,6 +34,7 @@
 #          Dependabot is one approach to manage those.
 #
 # Parameters: $1: root of repository to check. Current directory if not given
+#             $2: output markdown file. Default is tools/checkVer_output.md
 #
 # NOTES:
 #   There's little error handling in here.
@@ -47,6 +48,62 @@
 #   2. update path (bash), eg. export PATH="/opt/homebrew/bin:$PATH"
 #   3. execute Version Checker, eg. ./tools/checkVer.sh
 #      
+
+# Enable pipefail so errors inside pipeline are captured
+set -o pipefail
+
+scriptdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+outfile="${2:-${scriptdir}/checkVer_output.md}"
+
+tmpfile=/tmp/curl.$$.out
+dlText=/tmp/dl.out
+rm -f $tmpfile $dlText
+
+# Run this during exit of the script
+function cleanup {
+    if [ -f $tmpfile ]
+    then
+      rm -f $tmpfile
+    fi
+}
+trap cleanup EXIT
+
+function log_error {
+  local msg="$1"
+  echo "ERROR: $msg" >&2
+  {
+    echo "# Version Checker Report - FAILED"
+    echo
+    echo "**Generated on:** $(date)"
+    echo "**Status:** ❌ Failed"
+    echo
+    echo "### Failure Details"
+    echo "\`\`\`"
+    echo "ERROR: $msg"
+    echo "\`\`\`"
+  } > "$outfile"
+  exit 1
+}
+
+function on_error {
+  local exit_code=$?
+  local line_no=$1
+  if [ $exit_code -ne 0 ]; then
+    echo "ERROR: Script failed at line $line_no with exit code $exit_code" >&2
+    if [ ! -s "$outfile" ] || ! grep -q "## Latest versions of MQ components" "$outfile" 2>/dev/null; then
+      {
+        echo "# Version Checker Report - FAILED"
+        echo
+        echo "**Generated on:** $(date)"
+        echo "**Status:** ❌ Execution Error"
+        echo
+        echo "### Failure Details"
+        echo "Script aborted unexpectedly at line $line_no with exit code $exit_code."
+      } > "$outfile"
+    fi
+  fi
+}
+trap 'on_error $LINENO' ERR
 
 function myCurl {
     # Run curl looking for bad return codes and bad http status codes.
@@ -144,53 +201,19 @@ function major {
     echo $1 | cut -d. -f1
 }
 
-# Run this during exit of the script
-function cleanup {
-    if [ -f $tmpfile ]
-    then
-      rm -f $tmpfile
-    fi
-}
-
 #########################
 # Main code starts here
 #########################
 
 useYQ=true
 
-tmpfile=/tmp/curl.$$.out
-dlText=/tmp/dl.out
-rm -f $fmpfile $dlText
-
 if [ ! -z "$1" ]
 then
-  cd $1
-  if [ $? -ne 0 ]
-  then
-    echo "ERROR: Cannot switch directory to $1"
-    exit 1
-  fi
+  cd "$1" || log_error "Cannot switch directory to $1"
 fi
 
 curdir=`pwd`
 basedir=`basename $curdir`
-
-trap cleanup EXIT
-
-# Check prereq commands are available
-checkCommands curl jq dos2unix html2text
-if [ $? -ne 0 ]
-then
-  echo "ERROR: At least one required command is not available"
-  exit 1
-fi
-
-checkCommands yq >/dev/null 2>&1
-if [ $? -ne 0 ]
-then
-  echo "WARNING: Cannot find 'yq' command. Will use alternative approach for parsing XML files"
-  useYQ=false
-fi
 
 if [ `uname` == "AIX" ]
 then
@@ -200,271 +223,325 @@ else
   sort="sort"
 fi
 
-nodeLatest=`getLatestNPM ibmmq`
-goLatest=`getLatestGo ibm-messaging/mq-golang`
-pythonLatest=`getLatestPython ibmmq`
-# Same value for both JMS2 and Jakarta jars so only search once
-jmsLatest=`getLatestJar com.ibm.mq.jakarta.client`
-springLatest=`getLatestJar mq-jms-spring-boot-starter`
-dotnetLatest=`getLatestDotNet IBMXMSDotnetClient`
-mqLatest=`getLatestMQ`
-
-echo
-echo "Latest versions of MQ components:"
-echo "  MQ Redist : $mqLatest"
-echo "  MQ JMS    : $jmsLatest"
-echo "  MQ .Net   : $dotnetLatest"
-echo "  Node      : $nodeLatest"
-echo "  Go        : $goLatest"
-echo "  Python    : $pythonLatest"
-echo "  Spring    : $springLatest"
-echo
-echo "Searching for configurations under $basedir with older versions"
-echo
-
-# Now search for config files that use each of these.
-major=`major $nodeLatest`
-echo "Node.js projects to update to $nodeLatest ..."
-find . -type f -name "package.json" | grep -v node_modules | xargs grep -l ibmmq | while read f
+# Check prereq commands are available
+missing_cmds=""
+for cmd in curl jq dos2unix html2text
 do
-  v=`cat $f | jq -r '.dependencies.ibmmq' | sed "s/\^//g"`
-  vMajor=`major $v`
-  if [ "$v" !=  "$nodeLatest" ] && [ "$vMajor" == "$major" ]
-  then
-    echo "  $f from $v"
-  elif [ "$vMajor" != "$major" ]
-  then
-    echo "  $f may need major update from $v"
-  fi
-done
-echo
-
-echo "Node.js projects that need \"allowScripts\" option for ibmmq ..."
-find . -type f -name "package.json" | grep -v node_modules | xargs grep -l ibmmq | while read f
-do
-  cat $f | jq '.allowScripts' | grep -q ibmmq
+  which $cmd >/dev/null 2>&1
   if [ $? -ne 0 ]
   then
-    echo "  $f needs update"
-  else
-    v=`cat $f | jq '.allowScripts' | grep ibmmq | cut -f1 -d: | awk '{print $1}' | sed "s/\"//g" | cut -d@ -f2`
-    if [ ! -z "$v" ] && [ "$v" != "ibmmq" ] && [ "$v" != "$nodeLatest" ]
-    then
-      echo "  $f needs update from $v"
-    fi
+    missing_cmds="$missing_cmds $cmd"
   fi
 done
-echo
 
-echo "Go projects to update to $goLatest ..."
-major=`major $goLatest`
-(find . -type f -name "go.mod"
-find . -type f -name "*.yaml") | xargs grep -l mq-golang | while read f
-do
-  v=`cat $f | dos2unix | grep "mq-golang" | awk '{print $NF}' | head -1`
-  if [ ! -z "$v" ] && [[ "$v" =~ ^v ]]
+if [ ! -z "$missing_cmds" ]
+then
+  log_error "At least one required command is not available:$missing_cmds"
+fi
+
+checkCommands yq >/dev/null 2>&1
+if [ $? -ne 0 ]
+then
+  echo "WARNING: Cannot find 'yq' command. Will use alternative approach for parsing XML files"
+  useYQ=false
+fi
+
+function run_checks {
+  nodeLatest=`getLatestNPM ibmmq`
+  goLatest=`getLatestGo ibm-messaging/mq-golang`
+  pythonLatest=`getLatestPython ibmmq`
+  # Same value for both JMS2 and Jakarta jars so only search once
+  jmsLatest=`getLatestJar com.ibm.mq.jakarta.client`
+  springLatest=`getLatestJar mq-jms-spring-boot-starter`
+  dotnetLatest=`getLatestDotNet IBMXMSDotnetClient`
+  mqLatest=`getLatestMQ`
+
+  echo "# Version Checker Report"
+  echo
+  echo "**Generated on:** $(date)"
+  echo "**Target directory:** \`$basedir\`"
+  echo
+  echo "## Latest versions of MQ components"
+  echo
+  echo "- **MQ Redist** : $mqLatest"
+  echo "- **MQ JMS**    : $jmsLatest"
+  echo "- **MQ .Net**   : $dotnetLatest"
+  echo "- **Node**      : $nodeLatest"
+  echo "- **Go**        : $goLatest"
+  echo "- **Python**    : $pythonLatest"
+  echo "- **Spring**    : $springLatest"
+  echo
+
+  fetch_warnings=""
+  [ "$nodeLatest" == "N/A" ] || [ -z "$nodeLatest" ] && fetch_warnings="$fetch_warnings Node.js(ibmmq)"
+  [ "$goLatest" == "N/A" ] || [ -z "$goLatest" ] && fetch_warnings="$fetch_warnings Go(mq-golang)"
+  [ "$pythonLatest" == "N/A" ] || [ -z "$pythonLatest" ] && fetch_warnings="$fetch_warnings Python(ibmmq)"
+  [ "$jmsLatest" == "N/A" ] || [ -z "$jmsLatest" ] && fetch_warnings="$fetch_warnings Java-JMS(com.ibm.mq.jakarta.client)"
+  [ "$springLatest" == "N/A" ] || [ -z "$springLatest" ] && fetch_warnings="$fetch_warnings Spring(mq-jms-spring-boot-starter)"
+  [ "$dotnetLatest" == "N/A" ] || [ -z "$dotnetLatest" ] && fetch_warnings="$fetch_warnings .NET(IBMXMSDotnetClient)"
+  [ "$mqLatest" == "N/A" ] || [ -z "$mqLatest" ] && fetch_warnings="$fetch_warnings MQ-Redist"
+
+  if [ ! -z "$fetch_warnings" ]
   then
-  vMajor=`major $v`
-  if [ "$v" !=  "$goLatest" ] && [ "$vMajor" == "$major" ]
-  then
-    echo "  $f from $v"
+    echo "> ⚠️ **Warning:** Could not retrieve latest remote version for:$fetch_warnings. Associated checks may be incomplete."
+    echo
   fi
-  fi
-done
-echo
 
-# For Python, this is only looking at files like requirements.txt and uv.lock for now.
-# And the parsing of the line is simplistic: it could be perfectly valid to
-# have "ibmmq>=2.0".
-echo "Python projects to update to $pythonLatest ..."
-major=`major $pythonLatest`
-find . -type f -name "requirement*.txt" | xargs grep -l ibmmq | while read f
-do
-  v=`cat $f | grep ibmmq | awk -F= '{print $NF}'`
-  vMajor=`major $v`
-  if [ ! -z "$v" ] && [ "$v" !=  "$pythonLatest" ] && [ "$vMajor" == "$major" ]
-  then
-    echo "  $f from $v"
-  fi
-done
+  echo "Searching for configurations under \`$basedir\` with older versions..."
+  echo
+  echo "---"
+  echo
 
-# The uv.lock file is TOML format, but we can do a simple check without needing
-# a real TOML parser program. We will look for blocks such as
-#   [[package]]
-#   name = "ibmmq"
-#   version = "2.1.1"
-find . -type f -name "uv.lock" | xargs grep -l ibmmq | while read f
-do
-  v=`cat $f | awk ' BEGIN {p=0}
-                 /^name.*=.*ibmmq/ {p=1}
-                 /^version.*=/ { if (p) {
-                                   print $3
-                                   p=0
-                                }
-                              }' | sed "s/\"//g"`
-  vMajor=`major $v`
-  if [ ! -z "$v" ] && [ "$v" !=  "$pythonLatest" ] && [ "$vMajor" == "$major" ]
-  then
-    echo "  $f from $v"
-  fi
-done
-echo
-
-# We also look for mentions of pymqi
-echo "Mentions of \"pymqi\" to update to \"ibmmq\" ..."
-find . -type f -name "*.yaml" -o -name "README*" | xargs grep -il pymqi | while read f
-do
-  echo "  $f still mentions pymqi"
-done
-echo
-
-# There are several jars that we need to check for. One simple way
-# to give the loop the elements needed are as a colon-separated string.
-# So we have "artifact id:latest version:does major version matter"
-for component in com.ibm.mq.jakarta.client:$jmsLatest:N \
-                 com.ibm.mq.allclient:$jmsLatest:N \
-                 mq-jms-spring-boot-starter:$springLatest:Y
-do
-  a=`echo $component | cut -d: -f1` # artifact name
-  l=`echo $component | cut -d: -f2` # latest version
-  m=`echo $component | cut -d: -f3` # Y=Take special account of major number
-  echo "Java component \"$a\" to update to $l ..."
-
-  major=`major $l`
-
-  find . -type f -name pom*.xml | grep -v target/classes | grep -v bin/ | while read f
+  # Now search for config files that use each of these.
+  major=`major $nodeLatest`
+  echo "### Node.js projects to update to $nodeLatest ..."
+  echo
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv \) -prune -o -type f -name "package.json" -print | xargs grep -l ibmmq 2>/dev/null | while read f
   do
-    # YQ is a better processor than awk for XML files, but may not be available everywhere.
-    # Use it if we can; otherwise fallback to awk.
-    #
-    # The awk variant assumes that the version follows the artifact name in the XML. That's not actually
-    # a requirement, so the script might get confused. But it seems to work well enough in
-    # the dev patterns repo.
-    #
-    # It's also assumed we're not using variables in the pom.xml files eg in a common parent properties file.
-    if $useYQ
+    v=`cat $f | jq -r '.dependencies.ibmmq' | sed "s/\^//g"`
+    vMajor=`major $v`
+    if [ "$v" !=  "$nodeLatest" ] && [ "$vMajor" == "$major" ]
     then
-      v=`cat $f | yq -p xml -o json | jq -r '.. | objects | select(.artifactId == "'$a'") | .version'`
-    else
-      v=`cat $f | dos2unix | awk 'BEGIN {p=0}
-                  { if (p) print $0}
-                  /'$a'/  {p=1}
-                  /<version>/ {p=0}
-                  ' |\
-                sed "s/<version>//g;s/<\/version>//g" | awk '{print $1}'`
+      echo "- $f from $v"
+    elif [ "$vMajor" != "$major" ]
+    then
+      echo "- $f may need major update from $v"
     fi
-    # printf "f: %s a: %s l: %s m: %s v: \"%s\"\n" $f $a $l $m $v
-    if [ ! -z "$v" ]
+  done
+  echo
+
+  echo "### Node.js projects that need \"allowScripts\" option for ibmmq ..."
+  echo
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv \) -prune -o -type f -name "package.json" -print | xargs grep -l ibmmq 2>/dev/null | while read f
+  do
+    cat $f | jq '.allowScripts' | grep -q ibmmq
+    if [ $? -ne 0 ]
     then
-      #  if we don't care about major number (eg MQ JMS)
-      #    then if they dont match, just print a normal msg
-      #  else
-      #    if the major doesn't match
-      #      strong warn
-      #    else
-      #      normal warn
-      vMajor=`major $v`
-      if [ "$v" !=  "$l" ]
+      echo "- $f needs update"
+    else
+      v=`cat $f | jq '.allowScripts' | grep ibmmq | cut -f1 -d: | awk '{print $1}' | sed "s/\"//g" | cut -d@ -f2`
+      if [ ! -z "$v" ] && [ "$v" != "ibmmq" ] && [ "$v" != "$nodeLatest" ]
       then
-        if [ "$m" == "N" ]
-        then
-          echo "  $f from $v"
-        else
-          if [ "$vMajor" != "$major" ]
-          then
-            echo "  $f may need major update from $v"
-          else
-            echo "  $f from $v"
-          fi
-        fi
+        echo "- $f needs update from $v"
       fi
     fi
   done
   echo
-done
 
-# Look for the Liberty config files that name the MQ RA
-# This will select both the Jakarta and JMS2 variants
-echo "Java component \"jmsra\" to update to $jmsLatest ..."
-find . -name server*xml | grep -v target | grep -v bin | while read f
-do
-  if $useYQ
-  then
-    ra=`cat $f | yq -p xml -o json | jq -r '.server.resourceAdapter | select (."+@id" == "wmqjmsra") | ."+@location"'`
-  else
-    # Another one where we're very dependent on the file format, if we can't use yq
-    ra=`cat $f | dos2unix | awk '
-                  /wmqjmsra.*location/  {print $3}
-                  ' |\
-                  sed "s/\"/ /g;s/https://g" | cut -f2 -d" " `
-  fi
-  if [ ! -z "$ra" ] && [ "$ra" != "null" ]
-  then
-    v=`dirname $ra`
-    v=`basename $v`
-
-    if [ "$v" !=  "$jmsLatest" ]
+  echo "### Go projects to update to $goLatest ..."
+  echo
+  major=`major $goLatest`
+  (find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv \) -prune -o -type f \( -name "go.mod" -o -name "*.yaml" \) -print) | xargs grep -l mq-golang 2>/dev/null | while read f
+  do
+    v=`cat $f | dos2unix | grep "mq-golang" | awk '{print $NF}' | head -1`
+    if [ ! -z "$v" ] && [[ "$v" =~ ^v ]]
     then
-      echo "  $f from $v"
-    else
-      : echo "  $f from $v is not needed"
+      vMajor=`major $v`
+      if [ "$v" !=  "$goLatest" ] && [ "$vMajor" == "$major" ]
+      then
+        echo "- $f from $v"
+      fi
     fi
-  fi
-done
-echo
+  done
+  echo
 
-# .Net
-# csproj
-# Don't care about major number, as this one follows MQ product versions
-# Like the Java test, we prefer to use YQ. Otherwise the awk script seems OK.
-echo ".Net projects to update to $dotnetLatest ..."
-find . -type f -name "*.csproj" | xargs grep -il "PackageReference.*IBMXMSDotnet" | while read f
-do
-  if $useYQ
-  then
-    v=`cat $f | yq -p xml -o json | jq -r '.. | objects | select(.["+@Include"]=="IBMXMSDotnetClient") | .["+@Version"]'`
-  else
-    v=`cat $f | grep -i "PackageReference.*IBMXMSDotNet" | awk '{print $(NF-1)}'  |\
-      cut -d= -f2 |\
-      sed "s/\"//g"`
-  fi
-  if [ "$v" !=  "$dotnetLatest" ]
-  then
-    echo "  $f from $v"
-  fi
-done
-echo
+  # For Python, this is only looking at files like requirements.txt and uv.lock for now.
+  # And the parsing of the line is simplistic: it could be perfectly valid to
+  # have "ibmmq>=2.0".
+  echo "### Python projects to update to $pythonLatest ..."
+  echo
+  major=`major $pythonLatest`
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv \) -prune -o -type f -name "requirement*.txt" -print | xargs grep -l ibmmq 2>/dev/null | while read f
+  do
+    v=`cat $f | grep ibmmq | awk -F= '{print $NF}'`
+    vMajor=`major $v`
+    if [ ! -z "$v" ] && [ "$v" !=  "$pythonLatest" ] && [ "$vMajor" == "$major" ]
+    then
+      echo "- $f from $v"
+    fi
+  done
 
-# REDIST
-# Dockerfile, docker-compose: look for VRMF and image
-echo "MQ client to update to $mqLatest ..."
-find . -type f -name docker-compose.* | while read f
-do
-  v=`grep image: $f | grep mq | cut -d: -f3 | cut -d- -f1 | grep -E "[0-9]+"`
-  if [ ! -z "$v" ] && [ "$v" != "$mqLatest" ]
-  then
-    echo "  $f from $v"
-  fi
-done
+  # The uv.lock file is TOML format, but we can do a simple check without needing
+  # a real TOML parser program. We will look for blocks such as
+  #   [[package]]
+  #   name = "ibmmq"
+  #   version = "2.1.1"
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv \) -prune -o -type f -name "uv.lock" -print | xargs grep -l ibmmq 2>/dev/null | while read f
+  do
+    v=`cat $f | awk ' BEGIN {p=0}
+                   /^name.*=.*ibmmq/ {p=1}
+                   /^version.*=/ { if (p) {
+                                     print $3
+                                     p=0
+                                  }
+                                }' | sed "s/\"//g"`
+    vMajor=`major $v`
+    if [ ! -z "$v" ] && [ "$v" !=  "$pythonLatest" ] && [ "$vMajor" == "$major" ]
+    then
+      echo "- $f from $v"
+    fi
+  done
+  echo
 
-find . -type f -name Docker* | while read f
-do
-  v=`grep "VRMF.*=" $f | cut -d= -f2`
-  if [ ! -z "$v" ] && [ "$v" != "$mqLatest" ]
-  then
-    echo "  $f from $v"
-  fi
-done
-echo
+  # We also look for mentions of pymqi
+  echo "### Mentions of \"pymqi\" to update to \"ibmmq\" ..."
+  echo
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv \) -prune -o -type f \( -name "*.yaml" -o -name "README*" \) -print | xargs grep -il pymqi 2>/dev/null | while read f
+  do
+    echo "- $f still mentions pymqi"
+  done
+  echo
 
-# READMEs and yaml
-# Looking for any string matching 9.[0-4] which might be an MQ version but it might not be. Use your judgement.
-echo "Other files that might be out of date ..."
-find . -type f -name "*yaml" -o -name "READ*" -o -name "*.md" | grep -v node_modules | xargs grep -l "9\.[0-4]" | while read f
-do
-  echo "  $f"
-done
-echo "Wherever possible, do not use specific versions in text files."
-echo "Appropriate substitutions include \"<version>\" or \"latest\""
-echo
-echo "Done."
+  # There are several jars that we need to check for. One simple way
+  # to give the loop the elements needed are as a colon-separated string.
+  # So we have "artifact id:latest version:does major version matter"
+  for component in com.ibm.mq.jakarta.client:$jmsLatest:N \
+                   com.ibm.mq.allclient:$jmsLatest:N \
+                   mq-jms-spring-boot-starter:$springLatest:Y
+  do
+    a=`echo $component | cut -d: -f1` # artifact name
+    l=`echo $component | cut -d: -f2` # latest version
+    m=`echo $component | cut -d: -f3` # Y=Take special account of major number
+    echo "### Java component \"$a\" to update to $l ..."
+    echo
+
+    major=`major $l`
+
+    find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv -o -name bin \) -prune -o -type f -name "pom*.xml" -print | while read f
+    do
+      # YQ is a better processor than awk for XML files, but may not be available everywhere.
+      # Use it if we can; otherwise fallback to awk.
+      #
+      # The awk variant assumes that the version follows the artifact name in the XML. That's not actually
+      # a requirement, so the script might get confused. But it seems to work well enough in
+      # the dev patterns repo.
+      #
+      # It's also assumed we're not using variables in the pom.xml files eg in a common parent properties file.
+      if $useYQ
+      then
+        v=`cat $f | yq -p xml -o json 2>/dev/null | jq -r '.. | objects | select(.artifactId == "'$a'") | .version'`
+      else
+        v=`cat $f | dos2unix | awk 'BEGIN {p=0}
+                    { if (p) print $0}
+                    /'$a'/  {p=1}
+                    /<version>/ {p=0}
+                    ' |\
+                  sed "s/<version>//g;s/<\/version>//g" | awk '{print $1}'`
+      fi
+      # printf "f: %s a: %s l: %s m: %s v: \"%s\"\n" $f $a $l $m $v
+      if [ ! -z "$v" ] && [ "$v" != "null" ]
+      then
+        vMajor=`major $v`
+        if [ "$v" !=  "$l" ]
+        then
+          if [ "$m" == "N" ]
+          then
+            echo "- $f from $v"
+          else
+            if [ "$vMajor" != "$major" ]
+            then
+              echo "- $f may need major update from $v"
+            else
+              echo "- $f from $v"
+            fi
+          fi
+        fi
+      fi
+    done
+    echo
+  done
+
+  # Look for the Liberty config files that name the MQ RA
+  # This will select both the Jakarta and JMS2 variants
+  echo "### Java component \"jmsra\" to update to $jmsLatest ..."
+  echo
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv -o -name bin \) -prune -o -type f -name "server*xml" -print | while read f
+  do
+    if $useYQ
+    then
+      ra=`cat $f | yq -p xml -o json 2>/dev/null | jq -r '.server.resourceAdapter | select (."+@id" == "wmqjmsra") | ."+@location"'`
+    else
+      # Another one where we're very dependent on the file format, if we can't use yq
+      ra=`cat $f | dos2unix | awk '
+                    /wmqjmsra.*location/  {print $3}
+                    ' |\
+                    sed "s/\"/ /g;s/https://g" | cut -f2 -d" " `
+    fi
+    if [ ! -z "$ra" ] && [ "$ra" != "null" ]
+    then
+      v=`dirname $ra`
+      v=`basename $v`
+
+      if [ "$v" !=  "$jmsLatest" ]
+      then
+        echo "- $f from $v"
+      fi
+    fi
+  done
+  echo
+
+  # .Net
+  # csproj
+  # Don't care about major number, as this one follows MQ product versions
+  # Like the Java test, we prefer to use YQ. Otherwise the awk script seems OK.
+  echo "### .Net projects to update to $dotnetLatest ..."
+  echo
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv -o -name bin \) -prune -o -type f -name "*.csproj" -print | xargs grep -il "PackageReference.*IBMXMSDotnet" 2>/dev/null | while read f
+  do
+    if $useYQ
+    then
+      v=`cat $f | yq -p xml -o json 2>/dev/null | jq -r '.. | objects | select(.["+@Include"]=="IBMXMSDotnetClient") | .["+@Version"]'`
+    else
+      v=`cat $f | grep -i "PackageReference.*IBMXMSDotNet" | awk '{print $(NF-1)}'  |\
+        cut -d= -f2 |\
+        sed "s/\"//g"`
+    fi
+    if [ "$v" !=  "$dotnetLatest" ] && [ ! -z "$v" ] && [ "$v" != "null" ]
+    then
+      echo "- $f from $v"
+    fi
+  done
+  echo
+
+  # REDIST
+  # Dockerfile, docker-compose: look for VRMF and image
+  echo "### MQ client to update to $mqLatest ..."
+  echo
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv \) -prune -o -type f -name "docker-compose.*" -print | while read f
+  do
+    v=`grep image: $f | grep mq | cut -d: -f3 | cut -d- -f1 | grep -E "[0-9]+"`
+    if [ ! -z "$v" ] && [ "$v" != "$mqLatest" ]
+    then
+      echo "- $f from $v"
+    fi
+  done
+
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv \) -prune -o -type f -name "Docker*" -print | while read f
+  do
+    v=`grep "VRMF.*=" $f | cut -d= -f2`
+    if [ ! -z "$v" ] && [ "$v" != "$mqLatest" ]
+    then
+      echo "- $f from $v"
+    fi
+  done
+  echo
+
+  # READMEs and yaml
+  # Looking for any string matching 9.[0-4] which might be an MQ version but it might not be. Use your judgement.
+  echo "### Other files that might be out of date ..."
+  echo
+  find . -type d \( -name .git -o -name node_modules -o -name target -o -name .venv -o -name venv \) -prune -o -type f \( -name "*.yaml" -o -name "READ*" -o -name "*.md" \) ! -name "*checkVer*.md" -print | xargs grep -l "9\.[0-4]" 2>/dev/null | while read f
+  do
+    echo "- $f"
+  done
+  echo
+  echo "---"
+  echo
+  echo "Wherever possible, do not use specific versions in text files."
+  echo "Appropriate substitutions include \"<version>\" or \"latest\"."
+  echo
+  echo "**Done.**"
+}
+
+# Execute checks and output to both stdout and $outfile
+run_checks | tee "$outfile"

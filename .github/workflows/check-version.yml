@@ -1,0 +1,59 @@
+name: Check MQ Dependency Versions
+
+on:
+  pull_request:
+    types: [closed]
+    branches:
+      - master
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check-versions:
+    if: github.event_name == 'workflow_dispatch' || github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install prerequisite tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl jq dos2unix python3-html2text yq
+
+      - name: Execute checkVer.sh
+        run: |
+          chmod +x tools/checkVer.sh
+          ./tools/checkVer.sh
+
+      - name: Publish Step Summary
+        if: always()
+        run: |
+          if [ -f tools/checkVer_output.md ]; then
+            cat tools/checkVer_output.md >> $GITHUB_STEP_SUMMARY
+          fi
+
+      - name: Upload Report Artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkVer_output
+          path: tools/checkVer_output.md
+          if-no-files-found: warn
+
+      - name: Commit and push updated report
+        if: success()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if [ -n "$(git status --porcelain tools/checkVer_output.md)" ]; then
+            git add tools/checkVer_output.md
+            git commit -m "chore(tools): update checkVer_output.md [skip ci]"
+            git push
+          else
+            echo "No changes in tools/checkVer_output.md"
+          fi
