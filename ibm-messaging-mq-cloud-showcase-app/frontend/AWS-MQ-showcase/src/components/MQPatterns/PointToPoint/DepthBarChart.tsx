@@ -20,7 +20,7 @@ import type { BarChartOptions } from '@carbon/charts';
 import '@carbon/charts/styles.css';
 import { CHART_COLORS } from '../../../utils/colors';
 import type { BarChartEntry } from '../../../types';
-import { emptyAxisDomain } from './chartData';
+import { emptyAxisDomain } from '../shared/chartData';
 
 interface DepthBarChartProps {
   data: BarChartEntry[];

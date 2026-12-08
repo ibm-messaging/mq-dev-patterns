@@ -14,18 +14,14 @@
  * limitations under the License.
  **/
 
-// Tests the chart data helpers in chartData.ts.
+// Tests the queue chart data helpers in chartData.ts.
 
 import {
-  EMPTY_AXIS_MAX,
   FALLBACK_MAX_DEPTH,
-  MAX_POINTS,
   buildSnapshot,
-  emptyAxisDomain,
   findNearLimit,
   highestMaxDepth,
   toBarData,
-  writeTick,
 } from './chartData';
 import type { MQFlowNode } from '../../../types';
 
@@ -44,20 +40,7 @@ const producerNode = {
   data: { role: 'Producer' },
 } as unknown as MQFlowNode;
 
-const at = (ms: number) => new Date(ms);
-
 describe('chartData', () => {
-  describe('emptyAxisDomain', () => {
-    it('fixes the axis to 0..10 while every value is 0 or there is no data', () => {
-      expect(emptyAxisDomain([])).toEqual([0, EMPTY_AXIS_MAX]);
-      expect(emptyAxisDomain([0, 0, 0])).toEqual([0, EMPTY_AXIS_MAX]);
-    });
-
-    it('lets the axis scale by itself once any value is above 0', () => {
-      expect(emptyAxisDomain([0, 3, 0])).toBeUndefined();
-    });
-  });
-
   describe('buildSnapshot', () => {
     const nodes = [producerNode, queueNode('q1', 'A'), queueNode('q2', 'B')];
 
@@ -103,55 +86,6 @@ describe('chartData', () => {
       const snapshot = buildSnapshot(twins, { q1: 1, q2: 2 }, []);
 
       expect(snapshot).toHaveLength(1);
-    });
-  });
-
-  describe('writeTick', () => {
-    const snap = (name: string, depth: number) => ({
-      name,
-      depth,
-      maxDepth: 100,
-    });
-
-    it('adds a point per queue', () => {
-      const next = writeTick([], [snap('A', 1), snap('B', 2)], at(1));
-
-      expect(next).toEqual([
-        { group: 'A', date: at(1), value: 1 },
-        { group: 'B', date: at(1), value: 2 },
-      ]);
-    });
-
-    it('overwrites the point of the same tick', () => {
-      const first = writeTick([], [snap('A', 1)], at(1));
-
-      const next = writeTick(first, [snap('A', 5)], at(1));
-
-      expect(next).toEqual([{ group: 'A', date: at(1), value: 5 }]);
-    });
-
-    it('removes the series of queues that are gone', () => {
-      const first = writeTick([], [snap('A', 1), snap('B', 2)], at(1));
-
-      const next = writeTick(first, [snap('B', 3)], at(2));
-
-      expect(next.map((e) => e.group)).toEqual(['B', 'B']);
-    });
-
-    it('keeps only the last 30 ticks', () => {
-      let series = writeTick([], [snap('A', 0)], at(0));
-      for (let i = 1; i < MAX_POINTS + 10; i++) {
-        series = writeTick(series, [snap('A', i)], at(i));
-      }
-
-      expect(series).toHaveLength(MAX_POINTS);
-      expect(series[0].date).toEqual(at(10));
-    });
-
-    it('returns the same array when there is nothing to draw', () => {
-      const prev: never[] = [];
-
-      expect(writeTick(prev, [], at(1))).toBe(prev);
     });
   });
 

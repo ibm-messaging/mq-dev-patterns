@@ -14,7 +14,7 @@
  * limitations under the License.
  **/
 
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import DevHandbook from '../../components/DevHandbook';
 
 import {
@@ -39,6 +39,8 @@ const RequestResponseIndex = lazy(
 );
 
 const LandingPage = () => {
+  const [selectedIndex, setSelectedIndex] = useState(0);
+
   const loadingFallback = (
     <div className="landing-page__loading">
       <Loading withOverlay={false} description="Loading pattern" />
@@ -67,7 +69,9 @@ const LandingPage = () => {
         <DevHandbook />
       </Column>
       <Column lg={16} md={8} sm={4} className="landing-page__tabs">
-        <Tabs>
+        <Tabs
+          selectedIndex={selectedIndex}
+          onChange={({ selectedIndex: idx }) => setSelectedIndex(idx)}>
           <TabList aria-label="IBM MQ messaging patterns" contained={false}>
             <Tab>POINT-TO-POINT</Tab>
             <Tab>PUBLISHER / SUBSCRIBER</Tab>
@@ -81,7 +85,7 @@ const LandingPage = () => {
             </TabPanel>
             <TabPanel>
               <Suspense fallback={loadingFallback}>
-                <PubSubIndex />
+                <PubSubIndex isActive={selectedIndex === 1} />
               </Suspense>
             </TabPanel>
             <TabPanel>

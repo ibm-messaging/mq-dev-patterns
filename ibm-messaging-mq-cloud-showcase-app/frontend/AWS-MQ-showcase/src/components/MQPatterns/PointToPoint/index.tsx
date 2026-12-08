@@ -28,8 +28,8 @@ import {
   findNearLimit,
   highestMaxDepth,
   toBarData,
-  writeTick,
 } from './chartData';
+import { writeTick } from '../shared/chartData';
 import type { DepthSeriesEntry } from '../../../types';
 
 const TICK_MS = 15000;

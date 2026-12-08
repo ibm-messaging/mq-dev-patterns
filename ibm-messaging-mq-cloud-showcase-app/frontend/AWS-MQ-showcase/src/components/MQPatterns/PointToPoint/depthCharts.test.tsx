@@ -18,7 +18,7 @@
 // axis when empty and the max depth line. The charts library is mocked.
 
 import { render, screen } from '@testing-library/react';
-import DepthLineChart, { formatTime } from './DepthLineChart';
+import DepthLineChart from './DepthLineChart';
 import DepthBarChart from './DepthBarChart';
 
 const charts = vi.hoisted(() => ({ line: vi.fn(), bar: vi.fn() }));
@@ -55,15 +55,6 @@ describe('PointToPoint charts', () => {
       );
 
       expect(screen.queryByText('No data')).not.toBeInTheDocument();
-    });
-
-    it('formats x-axis ticks as HH:MM:SS only', () => {
-      expect(formatTime(new Date(2026, 11, 1, 14, 0, 38, 301))).toBe(
-        '14:00:38'
-      );
-      expect(formatTime(new Date(2026, 11, 1, 9, 5, 7).getTime())).toBe(
-        '09:05:07'
-      );
     });
 
     it('gives the axis a 0..10 range while every depth is 0', () => {

@@ -20,19 +20,12 @@ import type { LineChartOptions } from '@carbon/charts';
 import '@carbon/charts/styles.css';
 import { CHART_COLORS } from '../../../utils/colors';
 import type { DepthSeriesEntry } from '../../../types';
-import { emptyAxisDomain } from './chartData';
+import { emptyAxisDomain, formatTime } from '../shared/chartData';
 
 interface DepthLineChartProps {
   data: DepthSeriesEntry[];
   threshold: number | null;
 }
-
-const pad = (n: number) => String(n).padStart(2, '0');
-
-export const formatTime = (tick: number | Date): string => {
-  const d = new Date(tick);
-  return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
-};
 
 const buildOptions = (
   threshold: number | null,

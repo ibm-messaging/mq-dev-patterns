@@ -22,7 +22,8 @@ import { act, render, screen } from '@testing-library/react';
 import PointPointIndex from './index';
 import useStore from './store';
 import useQueueDepthPoller from '../../../hooks/useQueueDepthPoller';
-import { HOLD_TICKS, MAX_POINTS } from './chartData';
+import { HOLD_TICKS } from './chartData';
+import { MAX_POINTS } from '../shared/chartData';
 
 vi.mock('./map', () => ({ default: () => <div data-testid="flow" /> }));
 
