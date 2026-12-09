@@ -96,40 +96,6 @@ const LandingPage = () => {
           </TabPanels>
         </Tabs>
       </Column>
-      <Column lg={16} md={8} sm={4} className="landing-page__r3">
-        <Grid>
-          <Column md={4} lg={4} sm={4}>
-            <h3 className="landing-page__label">
-              Thousands of businesses worldwide depend on IBM MQ
-            </h3>
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            90% of the top 100 global banks
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            73% of the Fortune 100
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            80% of the top 20 telecommunications companies
-          </Column>
-        </Grid>
-      </Column>
-      <Column lg={16} md={8} sm={4} className="landing-page__r3">
-        <Grid>
-          <Column md={4} lg={4} sm={4}>
-            <h3 className="landing-page__label">Benefits</h3>
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            Insulate your business from risks
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            Simple multi-style messaging
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            24x7x365 technical support
-          </Column>
-        </Grid>
-      </Column>
     </Grid>
   );
 };

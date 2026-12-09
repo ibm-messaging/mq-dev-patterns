@@ -1,0 +1,77 @@
+/**
+ * Copyright 2022, 2026 IBM Corp.
+ *
+ * Licensed under the Apache License, Version 2.0 (the 'License');
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ **/
+
+@use '@carbon/react/scss/breakpoint' as *;
+@use '@carbon/react/scss/spacing' as *;
+@use '@carbon/react/scss/theme' as *;
+@use '@carbon/react/scss/type' as *;
+
+// Space above the footer and inside it, kept equal so the footer has even
+// breathing room on both sides of its top border
+$page-footer-spacing: $spacing-07;
+
+.page-footer {
+  background: $layer-01;
+  border-block-start: 1px solid $border-subtle-00;
+  margin-block-start: $page-footer-spacing;
+  padding-block: $page-footer-spacing;
+  // Aligns footer text with the page heading and chart titles above
+  padding-inline: $spacing-04;
+}
+
+// Applies when the two groups stack on small screens
+.page-footer__grid {
+  row-gap: $spacing-07;
+}
+
+// Keeps the first heading clear of "Benefits" without moving the second
+// column, which lines up with the second chart above
+.page-footer__group:first-child {
+  @include breakpoint(lg) {
+    padding-inline-end: $spacing-07;
+  }
+}
+
+.page-footer__heading {
+  @include type-style('productive-heading-04');
+  font-weight: font-weight('semibold');
+  color: $text-primary;
+  // Avoids a single word ("MQ") on its own line
+  text-wrap: balance;
+  margin-block-end: $spacing-06;
+}
+
+.page-footer__list {
+  @include type-style('body-02');
+  color: $text-primary;
+  display: flex;
+  flex-direction: column;
+  gap: $spacing-04;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.page-footer__item {
+  display: flex;
+  align-items: flex-start;
+  gap: $spacing-04;
+}
+
+.page-footer__icon {
+  flex-shrink: 0;
+  fill: $icon-interactive;
+}
