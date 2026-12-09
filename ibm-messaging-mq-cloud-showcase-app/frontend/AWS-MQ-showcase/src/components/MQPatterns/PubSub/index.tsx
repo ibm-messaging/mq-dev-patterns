@@ -14,52 +14,46 @@
  * limitations under the License.
  **/
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Grid, Column } from '@carbon/react';
-import Chart1 from './chart1';
+import SubscribersLineChart from './SubscribersLineChart';
 import './index.scss';
 import Flow from './map';
 import useStore from './store';
-import type { LineChartEntry, DataframeEntry } from '../../../types';
+import { buildTopicSnapshot } from './chartData';
+import { writeTick } from '../shared/chartData';
+import type { DepthSeriesEntry } from '../../../types';
 
-interface ChartState {
-  dataChart1: LineChartEntry[];
-  time: number;
+const TICK_MS = 15000;
+
+interface PubSubProps {
+  isActive?: boolean;
 }
 
-const PubSub = () => {
-  const [{ dataChart1 }, setChartState] = useState<ChartState>({
-    dataChart1: [],
-    time: 1,
-  });
-  const _updateDataframe = useStore((state) => state.setDataframeForChart);
+const PubSub = ({ isActive = true }: PubSubProps) => {
+  const nodes = useStore((state) => state.nodes);
 
-  // Both effects run with [] deps, so this must not read state from the
-  // closure: it appends to the previous chart data at the previous time step.
-  const updateChart = (result: DataframeEntry[]) => {
-    setChartState((prev) => ({
-      dataChart1: [
-        ...prev.dataChart1,
-        ...result.map((entry) => ({
-          group: entry.group,
-          time: prev.time,
-          value: entry.value,
-        })),
-      ],
-      time: prev.time + 1,
-    }));
-  };
+  const snapshot = useMemo(() => buildTopicSnapshot(nodes), [nodes]);
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+
+  const [series, setSeries] = useState<DepthSeriesEntry[]>([]);
+  const tickRef = useRef<Date | null>(null);
 
   useEffect(() => {
-    updateChart(_updateDataframe());
-  }, []);
+    if (!isActive) return;
+    const initialTick = new Date();
+    tickRef.current = initialTick;
+    setSeries((prev) => writeTick(prev, snapshotRef.current, initialTick));
 
-  useEffect(() => {
     const interval = setInterval(() => {
-      updateChart(_updateDataframe());
-    }, 10000);
+      const nextTick = new Date();
+      tickRef.current = nextTick;
+      setSeries((prev) => writeTick(prev, snapshotRef.current, nextTick));
+    }, TICK_MS);
+
     return () => clearInterval(interval);
-  }, []);
+  }, [isActive]);
 
   return (
     <Grid condensed>
@@ -67,13 +61,14 @@ const PubSub = () => {
         <div className="flow-container">
           <Flow />
         </div>
-        <Chart1 data={dataChart1} />
 
-        <Column md={8} lg={16} sm={4}>
+        {isActive && (
           <Grid className="chartSection">
-            <Column md={16} />
+            <Column lg={16} md={8} sm={4}>
+              <SubscribersLineChart data={series} />
+            </Column>
           </Grid>
-        </Column>
+        )}
       </Column>
     </Grid>
   );

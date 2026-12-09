@@ -29,7 +29,11 @@ vi.mock('../../components/MQPatterns/PointToPoint/index', () => ({
   default: () => <div>point-to-point pattern</div>,
 }));
 vi.mock('../../components/MQPatterns/PubSub', () => ({
-  default: () => <div>publish-subscribe pattern</div>,
+  default: ({ isActive }: { isActive?: boolean }) => (
+    <div data-testid="pubsub-pattern" data-active={String(isActive)}>
+      publish-subscribe pattern
+    </div>
+  ),
 }));
 vi.mock('../../components/MQPatterns/RequestResponse', () => ({
   default: () => <div>request-response pattern</div>,
@@ -132,6 +136,11 @@ describe('LandingPage', () => {
         'false'
       );
       expect(await screen.findByText('point-to-point pattern')).toBeVisible();
+      expect(
+        (await screen.findByTestId('pubsub-pattern')).getAttribute(
+          'data-active'
+        )
+      ).toBe('false');
     });
 
     it('shows the matching panel when a tab is clicked', async () => {
@@ -146,11 +155,17 @@ describe('LandingPage', () => {
       expect(
         await screen.findByText('publish-subscribe pattern')
       ).toBeVisible();
+      expect(
+        screen.getByTestId('pubsub-pattern').getAttribute('data-active')
+      ).toBe('true');
       expect(screen.getByText('point-to-point pattern')).not.toBeVisible();
 
       await userEvent.click(screen.getByRole('tab', { name: TAB_NAMES[2] }));
 
       expect(await screen.findByText('request-response pattern')).toBeVisible();
+      expect(
+        screen.getByTestId('pubsub-pattern').getAttribute('data-active')
+      ).toBe('false');
       expect(screen.getByText('publish-subscribe pattern')).not.toBeVisible();
     });
 

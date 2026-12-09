@@ -15,21 +15,14 @@
  **/
 
 import { isQueueNode } from '../../Map/utils';
-import type {
-  BarChartEntry,
-  DepthSeriesEntry,
-  MQFlowNode,
-  QueueDepth,
-} from '../../../types';
+import type { TickSnapshot } from '../shared/chartData';
+import type { BarChartEntry, MQFlowNode, QueueDepth } from '../../../types';
 
-export const MAX_POINTS = 30;
 export const WARN_RATIO = 0.8;
 export const HOLD_TICKS = 3;
 export const FALLBACK_MAX_DEPTH = 5000;
 
-export interface QueueSnapshot {
-  name: string;
-  depth: number;
+export interface QueueSnapshot extends TickSnapshot {
   maxDepth: number;
 }
 
@@ -57,26 +50,6 @@ export function buildSnapshot(
   return [...byName.values()];
 }
 
-export function writeTick(
-  prev: DepthSeriesEntry[],
-  snapshot: QueueSnapshot[],
-  date: Date
-): DepthSeriesEntry[] {
-  if (!prev.length && !snapshot.length) return prev;
-  const names = new Set(snapshot.map((q) => q.name));
-  const time = date.getTime();
-  const next = [
-    ...prev.filter((e) => names.has(e.group) && e.date.getTime() !== time),
-    ...snapshot.map((q) => ({ group: q.name, date, value: q.depth })),
-  ];
-  const ticks = [...new Set(next.map((e) => e.date.getTime()))].sort(
-    (a, b) => a - b
-  );
-  if (ticks.length <= MAX_POINTS) return next;
-  const oldest = ticks[ticks.length - MAX_POINTS];
-  return next.filter((e) => e.date.getTime() >= oldest);
-}
-
 export function toBarData(snapshot: QueueSnapshot[]): BarChartEntry[] {
   return snapshot.map((q) => ({ group: q.name, key: q.name, value: q.depth }));
 }
@@ -93,15 +66,6 @@ export function findNearLimit(snapshot: QueueSnapshot[]): DepthAlert | null {
     }
   }
   return worst;
-}
-
-export const EMPTY_AXIS_MAX = 10;
-
-// Fixed 0..10 axis while all values are 0, else undefined (auto scale).
-export function emptyAxisDomain(
-  values: number[]
-): [number, number] | undefined {
-  return values.every((v) => v === 0) ? [0, EMPTY_AXIS_MAX] : undefined;
 }
 
 export function highestMaxDepth(snapshot: QueueSnapshot[]): number {
