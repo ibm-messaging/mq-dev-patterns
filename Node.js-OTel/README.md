@@ -11,6 +11,8 @@ There are four components that make up this sample.
 ## Pre-requsites
 We have found that this sample runs best with `podman` and `podman compose`.
 
+The sample needs Node.js 22.15 or later. The container image uses Node.js 22.
+
 ## *mq*
 The docker-compose file uses either `icr.io/ibm-messaging/mq:latest` as the base image or a custom built image when running on MacOS ARM64 eg. `ibm-mqadvanced-server-dev:9.4.2.0-arm64`.
 

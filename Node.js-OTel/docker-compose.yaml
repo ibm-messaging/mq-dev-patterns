@@ -73,6 +73,7 @@ services:
       - QM_PORT_0=1414
       - APP_USER_0=app
       - APP_PASSWORD_0=passw0rd
+      - PROMETHEUS_HOST=mqapp
     depends_on:
       - mq
       - jaeger

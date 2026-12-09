@@ -11,7 +11,7 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 
-FROM --platform=linux/amd64 registry.access.redhat.com/ubi9/nodejs-20 as builder
+FROM --platform=linux/amd64 registry.access.redhat.com/ubi9/nodejs-22 as builder
 
 # Need to become root for npm install to work
 USER 0
@@ -63,7 +63,7 @@ RUN rm libcurl.so \
 # Now that there is a container with the compiled program we can build a smaller
 # runtime image. Start from one of the smaller base container images. This container
 # is a Node image with the runtime already embedded
-FROM --platform=linux/amd64 registry.access.redhat.com/ubi9/nodejs-20-minimal as appImage
+FROM --platform=linux/amd64 registry.access.redhat.com/ubi9/nodejs-22-minimal as appImage
 
 # Need to repeat BUILD Directory location as environment option will
 # have been lost
