@@ -42,7 +42,7 @@ const {exporter} = require('./metrics');
 const sdk = new NodeSDK({
     traceExporter : traceExporter,
     instrumentations : [getNodeAutoInstrumentations()],
-    metricReader: exporter,
+    metricReaders: [exporter],
     autoDetectResources: true,
 
     resource : resourceFromAttributes({

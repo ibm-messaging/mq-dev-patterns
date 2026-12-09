@@ -15,7 +15,7 @@
  **/
 
 // Tracing (spans) requirements
-const {ConsoleSpanExporter} = require('@opentelemetry/sdk-trace-node');
+const {ConsoleSpanExporter} = require('@opentelemetry/sdk-trace');
 const {OTLPTraceExporter} = require('@opentelemetry/exporter-trace-otlp-proto');
 const {envSettings} = require('../settings/environment');
 
