@@ -1,5 +1,5 @@
 /**
- * Copyright 2025 IBM Corp.
+ * Copyright 2025, 2026 IBM Corp.
  *
  * Licensed under the Apache License, Version 2.0 (the 'License');
  * you may not use this file except in compliance with the License.
@@ -50,6 +50,14 @@ class AppConstants {
 
         this.GET_ACTIVE_SPAN = 'MQI-Sample-Span';
         this.ATTR_PUT_FUNCTION = 'qm-requests-put';
+
+        this.RELAY_SPAN = 'Relay-Span';
+        this.RELAY_APP_NAME = 'relay';
+        this.RELAY_PROPERTY_KEY = 'RelayedBy';
+
+        // Spans are exported every 5000 milliseconds by default, so the
+        // relay waits a little longer than that before it ends.
+        this.RELAY_FLUSH_DELAY = 6000;
 
         this.DAMAGED_MSG_SPAN = 'Damaged-Message-Span';
         this.DAMAGED_MSG_COUNTER_ID = 'MQI-sample-app-damaged-message-count'
