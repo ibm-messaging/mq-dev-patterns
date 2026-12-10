@@ -159,6 +159,12 @@ You can specify a target directory as the 1st parameter and a custom output mark
 An automated GitHub Actions workflow is configured in [`.github/workflows/check-version.yml`](../.github/workflows/check-version.yml):
 
 - **Trigger:** Runs automatically when a pull request is merged into `master` or `main` (`pull_request: types: [closed]` with `merged == true`) and contains changes in language coding directories, or via manual trigger (`workflow_dispatch`).
+- **Authorization & Authentication:**
+  - **Runner Service Identity:** Authenticates using GitHub Actions' built-in `GITHUB_TOKEN` scoped to the repository runner.
+  - **Repository Permissions:** Authorized via `permissions: contents: write` declared in the workflow to read the repository and push updated reports back to the target branch.
+  - **Git Commit Identity:** Commits and pushes changes under the bot identity `github-actions[bot]` (`github-actions[bot]@users.noreply.github.com`).
+  - **External Registry Access:** The `checkVer.sh` script queries public package registries (npm, GitHub, PyPI, Maven Central, NuGet, IBM Public DHE) anonymously over public HTTPS without requiring external API credentials.
+  - **Triggering Actor:** The GitHub user who merged the pull request (or manually triggered the workflow) is recorded as the workflow event actor (`github.actor`).
 - **Actions Performed:**
   1. Installs prerequisite tools (`curl`, `jq`, `dos2unix`, `python3-html2text`, `yq`).
   2. Executes [`tools/checkVer.sh`](checkVer.sh:1) against the repository.
