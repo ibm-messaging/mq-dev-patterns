@@ -158,7 +158,7 @@ You can specify a target directory as the 1st parameter and a custom output mark
 
 An automated GitHub Actions workflow is configured in [`.github/workflows/check-version.yml`](../.github/workflows/check-version.yml):
 
-- **Trigger:** Runs automatically when a pull request is merged into `master` or `main` (`pull_request: types: [closed]` with `merged == true`), or via manual trigger (`workflow_dispatch`).
+- **Trigger:** Runs automatically when a pull request is merged into `master` or `main` (`pull_request: types: [closed]` with `merged == true`) and contains changes in language coding directories, or via manual trigger (`workflow_dispatch`).
 - **Actions Performed:**
   1. Installs prerequisite tools (`curl`, `jq`, `dos2unix`, `python3-html2text`, `yq`).
   2. Executes [`tools/checkVer.sh`](checkVer.sh:1) against the repository.

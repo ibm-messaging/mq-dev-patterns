@@ -6,6 +6,32 @@ on:
     branches:
       - master
       - main
+    paths:
+      - 'C/**'
+      - 'Go/**'
+      - 'Go-K8s/**'
+      - 'JMS/**'
+      - 'JMS-ZXP/**'
+      - 'Java-MQ/**'
+      - 'Node.js/**'
+      - 'Node.js-OTel/**'
+      - 'OpenLiberty-MDB/**'
+      - 'Python/**'
+      - 'Rust-REST/**'
+      - 'Spring-JMS/**'
+      - 'SpringBoot-MVC/**'
+      - 'Swift-REST/**'
+      - 'amqp/**'
+      - 'amqp-qpid/**'
+      - 'backstage/**'
+      - 'container/**'
+      - 'dotnet/**'
+      - 'ibm-messaging-mq-cloud-showcase-app/**'
+      - 'reactive-amqp/**'
+      - 'reactjs/**'
+      - 'serverless/**'
+      - 'showcase/**'
+      - 'transactions/**'
   workflow_dispatch:
 
 permissions:
