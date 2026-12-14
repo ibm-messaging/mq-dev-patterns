@@ -40,8 +40,8 @@ class DeQueue {
     return new Promise((resolve, reject) => {
       let deQueue = this;
       return this.mutex.runExclusive(function () {
-        let lastPop = deQueue.array.pop();
-        resolve(lastPop);
+        let firstItem = deQueue.array.shift();
+        resolve(firstItem);
       });
     });
   }

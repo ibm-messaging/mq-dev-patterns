@@ -58,8 +58,8 @@ vi.mock('react-toastify', () => ({
 const TOPIC = 'tickets/classic';
 const SUBSCRIBER_ID = '3';
 const EDGE_ID = '2-3';
-// The poll delay is 2.5 s because Math.random is mocked to 0.5.
-const POLL_MS = 2500;
+// The poll delay is a fixed 2 s interval.
+const POLL_MS = 2000;
 
 const MESSAGE = {
   Title: 'Sale',
@@ -306,8 +306,8 @@ describe('SubscriberNode', () => {
       expect(adapter.getForSubFromAppId).not.toHaveBeenCalled();
     });
 
-    // Math.random is 0.5, so the delay is exactly POLL_MS.
-    it('polls the topic at a random 1.5 - 3.5 s interval once subscribed', async () => {
+    // The interval is fixed at 2 000 ms.
+    it('polls the topic at a fixed 2 s interval once subscribed', async () => {
       vi.useFakeTimers();
       renderSubscriber();
       await advance(0);

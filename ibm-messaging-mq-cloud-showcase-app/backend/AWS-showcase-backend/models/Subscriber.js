@@ -110,6 +110,8 @@ class Subscriber {
                   );
                   this.killThePoll();
                 }
+              } else {
+                this.warningCount = 0;
               }
             }
             this.pullingTheQueue();
