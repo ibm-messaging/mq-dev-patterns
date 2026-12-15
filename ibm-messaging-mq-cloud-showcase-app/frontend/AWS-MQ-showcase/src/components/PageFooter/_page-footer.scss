@@ -41,7 +41,7 @@ $page-footer-spacing: $spacing-07;
 // column, which lines up with the second chart above
 .page-footer__group:first-child {
   @include breakpoint(lg) {
-    padding-inline-end: $spacing-07;
+    padding-inline-end: $spacing-09;
   }
 }
 
@@ -49,8 +49,7 @@ $page-footer-spacing: $spacing-07;
   @include type-style('productive-heading-04');
   font-weight: font-weight('semibold');
   color: $text-primary;
-  // Avoids a single word ("MQ") on its own line
-  text-wrap: balance;
+  text-wrap: pretty;
   margin-block-end: $spacing-06;
 }
 
