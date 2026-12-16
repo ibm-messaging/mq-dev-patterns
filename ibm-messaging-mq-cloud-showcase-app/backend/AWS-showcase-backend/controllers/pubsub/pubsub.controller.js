@@ -23,7 +23,6 @@ let debug_info = require('debug')('mqapp-pubsubcontroller:info');
 let debug_warn = require('debug')('mqapp-pubsubcontroller:warn');
 let subscribers = new DeQueue();
 let publishers = new DeQueue();
-let isPublishing = false;
 
 // This function:
 // 1) subscribes an applicaiton which has not been already scubscribed
@@ -212,61 +211,24 @@ async function pub(req, res, next) {
   }
 
   let publisher = await publisherObjectAleadyExistingFromAppId(appId);
-  //if the pub is already existing and at we are not publishing
-  if (publisher !== -1 && !isPublishing) {
-    //Set this published as busy
-    isPublishing = true;
-    //Publish the message
-    publisher
-      .publishMessages(topic, quantity, _message)
-      .then((pubRes) => {
-        debug_info(`publishMessage response is ${pubRes}`);
-        isPublishing = false;
-        return res.json(pubRes);
-      })
-      .catch((err) => {
-        debug_warn(`publishMessage error is ${err}`);
-        isPublishing = false;
-        return res.status(500).send({
-          error: err,
-        });
-      });
-  } else if (!isPublishing) {
-    //if there are not publishers and we are not in a middle of a publishing transaction
-    //Set that we are publishing
-    isPublishing = true;
-    //create a new publisher
-    let newPub = new Publisher(appId, topic);
-
-    if (newPub === null) {
-      debug_warn('Error creating new publisher!');
-      return res.json({
-        status: 'Error creating new publisher',
-      });
-    }
-
-    //Add the publisher to the list of publishers
-    await publishers.push(newPub);
-    //Publish the message
-    newPub
-      .publishMessages(topic, quantity, _message)
-      .then((pubRes) => {
-        debug_info(`publishMessage response is ${pubRes}`);
-        //The publishing transaction has been completed
-        isPublishing = false;
-        return res.json(pubRes);
-      })
-      .catch((err) => {
-        debug_warn(`publishMessage error is ${err}`);
-        isPublishing = false;
-        return res.status(500).send({
-          error: err,
-        });
-      });
-  } else {
-    isPublishing = false;
-    return res.json(null);
+  if (publisher === -1) {
+    debug_info(`New Publisher for topic ${topic} with appID ${appId}`);
+    publisher = new Publisher(appId, topic);
+    await publishers.push(publisher);
   }
+
+  publisher
+    .publishMessages(topic, quantity, _message)
+    .then((pubRes) => {
+      debug_info(`publishMessage response is ${pubRes}`);
+      return res.json(pubRes);
+    })
+    .catch((err) => {
+      debug_warn(`publishMessage error is ${err}`);
+      return res.status(500).send({
+        error: err,
+      });
+    });
 }
 //This function returns a subscriber object from its appId
 async function subscriberObjectAleadyExistingFromAppId(appId) {

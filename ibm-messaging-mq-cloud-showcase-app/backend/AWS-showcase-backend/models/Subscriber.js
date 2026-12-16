@@ -110,6 +110,8 @@ class Subscriber {
                   );
                   this.killThePoll();
                 }
+              } else {
+                this.warningCount = 0;
               }
             }
             this.pullingTheQueue();
@@ -129,7 +131,7 @@ class Subscriber {
   getMessages(limit) {
     return new Promise((resolve, reject) => {
       this.messages
-        .pop()
+        .dequeue()
         .then((message) => {
           if (message === undefined) {
             message = null;
