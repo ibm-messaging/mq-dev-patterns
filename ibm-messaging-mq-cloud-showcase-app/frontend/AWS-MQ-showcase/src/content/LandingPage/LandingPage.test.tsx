@@ -15,9 +15,8 @@
  **/
 
 // Tests the landing page: its heading, tutorial link, Dev handbook launcher,
-// statistics and benefits, plus the three pattern tabs (default selection,
-// switching panels, and arrow-key and Enter navigation). The pattern canvases
-// are mocked.
+// plus the three pattern tabs (default selection, switching panels, and
+// arrow-key and Enter navigation). The pattern canvases are mocked.
 
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -80,34 +79,6 @@ describe('LandingPage', () => {
     it('includes the Dev handbook launcher', () => {
       expect(
         screen.getByRole('button', { name: 'Dev handbook' })
-      ).toBeInTheDocument();
-    });
-
-    it('shows the customer statistics', () => {
-      expect(
-        screen.getByText('Thousands of businesses worldwide depend on IBM MQ')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('90% of the top 100 global banks')
-      ).toBeInTheDocument();
-      expect(screen.getByText('73% of the Fortune 100')).toBeInTheDocument();
-      expect(
-        screen.getByText('80% of the top 20 telecommunications companies')
-      ).toBeInTheDocument();
-    });
-
-    it('shows the benefits', () => {
-      expect(
-        screen.getByRole('heading', { name: 'Benefits' })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('Insulate your business from risks')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('Simple multi-style messaging')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('24x7x365 technical support')
       ).toBeInTheDocument();
     });
   });

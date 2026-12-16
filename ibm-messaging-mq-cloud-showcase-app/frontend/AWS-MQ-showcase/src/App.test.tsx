@@ -14,8 +14,9 @@
  * limitations under the License.
  **/
 // Tests the top-level App shell: the header and landing page render on the
-// root route, page content sits in the main landmark, unknown routes render
-// no page content, and the toast container is mounted.
+// root route, page content sits in the main landmark, the footer sits outside
+// it, unknown routes render no page content, and the toast container is
+// mounted.
 
 import { screen } from '@testing-library/react';
 import { renderWithRouter } from './test/utils';
@@ -43,6 +44,15 @@ describe('App', () => {
     expect(screen.getByRole('main')).toContainElement(
       screen.getByRole('heading', { name: 'landing page stub' })
     );
+  });
+
+  it('places the footer outside the main landmark', () => {
+    renderWithRouter(<App />, '/');
+
+    const footer = screen.getByRole('contentinfo');
+
+    expect(footer).toBeInTheDocument();
+    expect(screen.getByRole('main')).not.toContainElement(footer);
   });
 
   it('renders no page content for an unknown route', () => {
