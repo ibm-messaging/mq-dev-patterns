@@ -19,9 +19,8 @@ import PageFooter from './components/PageFooter';
 import { Routes, Route } from 'react-router-dom';
 import LandingPage from './content/LandingPage';
 import { Content, Theme } from '@carbon/react';
+import NotificationRegion from './components/NotificationRegion';
 import './app.scss';
-import 'react-toastify/dist/ReactToastify.css';
-import { ToastContainer } from 'react-toastify';
 
 function App() {
   return (
@@ -30,16 +29,7 @@ function App() {
         <TutorialHeader />
       </Theme>
       <Content>
-        <ToastContainer
-          style={{ height: '50px' }}
-          position="bottom-right"
-          autoClose={2000}
-          hideProgressBar={false}
-          closeOnClick
-          pauseOnFocusLoss={false}
-          pauseOnHover={false}
-          theme="dark"
-        />
+        <NotificationRegion />
         <Routes>
           <Route path="/" element={<LandingPage />} />
         </Routes>

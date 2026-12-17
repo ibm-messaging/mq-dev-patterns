@@ -14,8 +14,8 @@
  * limitations under the License.
  **/
 
-import { useEffect } from 'react';
-import { toast } from 'react-toastify';
+import { useEffect, useRef } from 'react';
+import useNotification from './useNotification';
 import APIAdapter from '../adapters/API.adapter';
 import { isQueueNode } from '../components/Map/utils';
 import type { P2PStoreState, QueueDepth } from '../types';
@@ -38,6 +38,10 @@ interface PollerStore {
 
 // Polls queue depths every 3 s into the store. Idle while no queue is on the canvas.
 export default function useQueueDepthPoller(store: PollerStore): void {
+  const notify = useNotification((s) => s.notify);
+  const dismiss = useNotification((s) => s.dismiss);
+  const wasUnreachableRef = useRef(false);
+  const errorNotificationIdRef = useRef<string | null>(null);
   useEffect(() => {
     const adapter = new APIAdapter();
     const previousDepths: Record<string, number> = {};
@@ -76,11 +80,27 @@ export default function useQueueDepthPoller(store: PollerStore): void {
         if (store.getState().nodes.some(isQueueNode)) {
           const result = await adapter.getAllDepths(false);
           if (!cancelled) {
-            if (Array.isArray(result)) apply(result);
-            else if (result === 525)
-              toast.error('The queue manager is not reachable.');
-            else if (result === 505)
-              toast.error('The backend server is not reachable.');
+            if (Array.isArray(result)) {
+              if (wasUnreachableRef.current) {
+                wasUnreachableRef.current = false;
+                if (errorNotificationIdRef.current) {
+                  dismiss(errorNotificationIdRef.current);
+                  errorNotificationIdRef.current = null;
+                }
+                notify('success', 'Backend connected.');
+              }
+              apply(result);
+            } else if (result === 525) {
+              wasUnreachableRef.current = true;
+              errorNotificationIdRef.current =
+                notify('error', 'The queue manager is not reachable.') ??
+                errorNotificationIdRef.current;
+            } else if (result === 505) {
+              wasUnreachableRef.current = true;
+              errorNotificationIdRef.current =
+                notify('error', 'The backend server is not reachable.') ??
+                errorNotificationIdRef.current;
+            }
           }
         }
       } catch (e) {

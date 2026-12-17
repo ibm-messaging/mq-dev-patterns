@@ -16,8 +16,8 @@
 
 // Tests the Subscriber node (Map/Subscriber.node.tsx). It checks subscribe and
 // unsubscribe and the state colours. It checks that the node polls for
-// notifications after a random delay. It checks the notifications it shows.
-// It checks the delete button. The API adapter and the toast library are mocked.
+// notifications after a fixed delay. It checks the notifications it shows.
+// It checks the delete button. The API adapter and the notification hook are mocked.
 
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -32,10 +32,7 @@ const adapter = vi.hoisted(() => ({
   unsubscribe: vi.fn(),
   getForSubFromAppId: vi.fn(),
 }));
-const toast = vi.hoisted(() => ({
-  promise: vi.fn(),
-  success: vi.fn(),
-}));
+const notify = vi.hoisted(() => vi.fn());
 
 vi.mock('../../adapters/API.adapter', () => ({
   default: class {
@@ -45,20 +42,14 @@ vi.mock('../../adapters/API.adapter', () => ({
   },
 }));
 
-vi.mock('react-toastify', () => ({
-  toast: {
-    promise: (promise: Promise<unknown>, messages: unknown) => {
-      toast.promise(messages);
-      promise.catch(() => {});
-    },
-    success: (message: string) => toast.success(message),
-  },
+vi.mock('../../hooks/useNotification', () => ({
+  default: (sel: (s: { notify: typeof notify }) => unknown) => sel({ notify }),
 }));
 
 const TOPIC = 'tickets/classic';
 const SUBSCRIBER_ID = '3';
 const EDGE_ID = '2-3';
-// The poll delay is a fixed 2 s interval.
+// The poll interval is a fixed 2 s.
 const POLL_MS = 2000;
 
 const MESSAGE = {
@@ -123,7 +114,7 @@ const valueOf = (label: string) => screen.getByText(label).nextSibling;
 describe('SubscriberNode', () => {
   beforeEach(() => {
     useStore.setState(useStore.getInitialState(), true);
-    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    notify.mockClear();
     adapter.subscribe.mockResolvedValue({});
     adapter.unsubscribe.mockResolvedValue({});
     adapter.getForSubFromAppId.mockResolvedValue(undefined);
@@ -194,11 +185,7 @@ describe('SubscriberNode', () => {
 
       expect(adapter.subscribe).toHaveBeenCalledTimes(1);
       expect(adapter.subscribe).toHaveBeenCalledWith(SUBSCRIBER_ID, TOPIC);
-      expect(toast.promise).toHaveBeenCalledWith({
-        pending: 'Waiting for subscription',
-        success: 'Success on subscribing',
-        error: 'Error on subscribing',
-      });
+      expect(notify).toHaveBeenCalledWith('success', 'Success on subscribing');
     });
 
     it('does not subscribe without a connected topic', async () => {
@@ -241,6 +228,10 @@ describe('SubscriberNode', () => {
       expect(
         useStore.getState().edges.find((e) => e.id === EDGE_ID)
       ).toBeUndefined();
+      expect(notify).not.toHaveBeenCalledWith(
+        'success',
+        'Success on subscribing'
+      );
     });
   });
 
@@ -254,11 +245,6 @@ describe('SubscriberNode', () => {
 
       expect(adapter.unsubscribe).toHaveBeenCalledTimes(1);
       expect(adapter.unsubscribe).toHaveBeenCalledWith(SUBSCRIBER_ID);
-      expect(toast.promise).toHaveBeenCalledWith({
-        pending: 'Waiting for unsubscribing',
-        success: 'Success on unsubscribing',
-        error: 'Error on unsubscribing',
-      });
       expect(screen.queryByText(/Subscribed to/)).not.toBeInTheDocument();
     });
 
@@ -334,7 +320,10 @@ describe('SubscriberNode', () => {
       expect(screen.getByText(/Notifications received:/)).toHaveTextContent(
         'Notifications received: 0'
       );
-      expect(toast.success).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalledWith(
+        'success',
+        'Success on subscription'
+      );
     });
 
     // The answer -1 confirms the subscription. The count stays 0.
@@ -346,7 +335,7 @@ describe('SubscriberNode', () => {
 
       await advance(POLL_MS);
 
-      expect(toast.success).toHaveBeenCalledWith('Success on subscription');
+      expect(notify).toHaveBeenCalledWith('success', 'Success on subscription');
       expect(screen.getByText(/Notifications received:/)).toHaveTextContent(
         'Notifications received: 0'
       );
