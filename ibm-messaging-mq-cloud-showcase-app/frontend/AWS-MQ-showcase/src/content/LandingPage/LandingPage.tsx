@@ -14,7 +14,7 @@
  * limitations under the License.
  **/
 
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import DevHandbook from '../../components/DevHandbook';
 
 import {
@@ -39,6 +39,8 @@ const RequestResponseIndex = lazy(
 );
 
 const LandingPage = () => {
+  const [selectedIndex, setSelectedIndex] = useState(0);
+
   const loadingFallback = (
     <div className="landing-page__loading">
       <Loading withOverlay={false} description="Loading pattern" />
@@ -67,7 +69,9 @@ const LandingPage = () => {
         <DevHandbook />
       </Column>
       <Column lg={16} md={8} sm={4} className="landing-page__tabs">
-        <Tabs>
+        <Tabs
+          selectedIndex={selectedIndex}
+          onChange={({ selectedIndex: idx }) => setSelectedIndex(idx)}>
           <TabList aria-label="IBM MQ messaging patterns" contained={false}>
             <Tab>POINT-TO-POINT</Tab>
             <Tab>PUBLISHER / SUBSCRIBER</Tab>
@@ -81,7 +85,7 @@ const LandingPage = () => {
             </TabPanel>
             <TabPanel>
               <Suspense fallback={loadingFallback}>
-                <PubSubIndex />
+                <PubSubIndex isActive={selectedIndex === 1} />
               </Suspense>
             </TabPanel>
             <TabPanel>
@@ -91,40 +95,6 @@ const LandingPage = () => {
             </TabPanel>
           </TabPanels>
         </Tabs>
-      </Column>
-      <Column lg={16} md={8} sm={4} className="landing-page__r3">
-        <Grid>
-          <Column md={4} lg={4} sm={4}>
-            <h3 className="landing-page__label">
-              Thousands of businesses worldwide depend on IBM MQ
-            </h3>
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            90% of the top 100 global banks
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            73% of the Fortune 100
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            80% of the top 20 telecommunications companies
-          </Column>
-        </Grid>
-      </Column>
-      <Column lg={16} md={8} sm={4} className="landing-page__r3">
-        <Grid>
-          <Column md={4} lg={4} sm={4}>
-            <h3 className="landing-page__label">Benefits</h3>
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            Insulate your business from risks
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            Simple multi-style messaging
-          </Column>
-          <Column md={4} lg={4} sm={4}>
-            24x7x365 technical support
-          </Column>
-        </Grid>
       </Column>
     </Grid>
   );

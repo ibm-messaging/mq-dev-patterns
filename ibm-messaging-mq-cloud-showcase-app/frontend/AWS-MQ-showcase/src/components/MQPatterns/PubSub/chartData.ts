@@ -14,5 +14,18 @@
  * limitations under the License.
  **/
 
-@import 'https://fonts.googleapis.com/css?family=IBM+Plex+Sans+Condensed|IBM+Plex+Sans:400,600&display=swap';
-@import 'https://unpkg.com/carbon-components/css/carbon-components.min.css';
+import { isQueueNode } from '../../Map/utils';
+import type { TickSnapshot } from '../shared/chartData';
+import type { MQFlowNode } from '../../../types';
+
+// One entry per topic on the canvas. depth is its number of subscribers.
+export function buildTopicSnapshot(nodes: MQFlowNode[]): TickSnapshot[] {
+  return nodes.filter(isQueueNode).map(({ data }) => ({
+    name: data.queueName,
+    depth: nodes.filter(
+      (node) =>
+        node.data.role === 'Consumer' &&
+        node.data.connectedQueue === data.queueName
+    ).length,
+  }));
+}

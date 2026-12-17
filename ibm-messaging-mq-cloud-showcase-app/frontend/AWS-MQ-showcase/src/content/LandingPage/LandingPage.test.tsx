@@ -15,9 +15,8 @@
  **/
 
 // Tests the landing page: its heading, tutorial link, Dev handbook launcher,
-// statistics and benefits, plus the three pattern tabs (default selection,
-// switching panels, and arrow-key and Enter navigation). The pattern canvases
-// are mocked.
+// plus the three pattern tabs (default selection, switching panels, and
+// arrow-key and Enter navigation). The pattern canvases are mocked.
 
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -29,7 +28,11 @@ vi.mock('../../components/MQPatterns/PointToPoint/index', () => ({
   default: () => <div>point-to-point pattern</div>,
 }));
 vi.mock('../../components/MQPatterns/PubSub', () => ({
-  default: () => <div>publish-subscribe pattern</div>,
+  default: ({ isActive }: { isActive?: boolean }) => (
+    <div data-testid="pubsub-pattern" data-active={String(isActive)}>
+      publish-subscribe pattern
+    </div>
+  ),
 }));
 vi.mock('../../components/MQPatterns/RequestResponse', () => ({
   default: () => <div>request-response pattern</div>,
@@ -78,34 +81,6 @@ describe('LandingPage', () => {
         screen.getByRole('button', { name: 'Dev handbook' })
       ).toBeInTheDocument();
     });
-
-    it('shows the customer statistics', () => {
-      expect(
-        screen.getByText('Thousands of businesses worldwide depend on IBM MQ')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('90% of the top 100 global banks')
-      ).toBeInTheDocument();
-      expect(screen.getByText('73% of the Fortune 100')).toBeInTheDocument();
-      expect(
-        screen.getByText('80% of the top 20 telecommunications companies')
-      ).toBeInTheDocument();
-    });
-
-    it('shows the benefits', () => {
-      expect(
-        screen.getByRole('heading', { name: 'Benefits' })
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('Insulate your business from risks')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('Simple multi-style messaging')
-      ).toBeInTheDocument();
-      expect(
-        screen.getByText('24x7x365 technical support')
-      ).toBeInTheDocument();
-    });
   });
 
   describe('tabs', () => {
@@ -132,6 +107,11 @@ describe('LandingPage', () => {
         'false'
       );
       expect(await screen.findByText('point-to-point pattern')).toBeVisible();
+      expect(
+        (await screen.findByTestId('pubsub-pattern')).getAttribute(
+          'data-active'
+        )
+      ).toBe('false');
     });
 
     it('shows the matching panel when a tab is clicked', async () => {
@@ -146,11 +126,17 @@ describe('LandingPage', () => {
       expect(
         await screen.findByText('publish-subscribe pattern')
       ).toBeVisible();
+      expect(
+        screen.getByTestId('pubsub-pattern').getAttribute('data-active')
+      ).toBe('true');
       expect(screen.getByText('point-to-point pattern')).not.toBeVisible();
 
       await userEvent.click(screen.getByRole('tab', { name: TAB_NAMES[2] }));
 
       expect(await screen.findByText('request-response pattern')).toBeVisible();
+      expect(
+        screen.getByTestId('pubsub-pattern').getAttribute('data-active')
+      ).toBe('false');
       expect(screen.getByText('publish-subscribe pattern')).not.toBeVisible();
     });
 

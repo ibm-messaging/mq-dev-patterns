@@ -15,6 +15,7 @@
  **/
 
 import TutorialHeader from './components/TutorialHeader';
+import PageFooter from './components/PageFooter';
 import { Routes, Route } from 'react-router-dom';
 import LandingPage from './content/LandingPage';
 import { Content, Theme } from '@carbon/react';
@@ -43,6 +44,7 @@ function App() {
           <Route path="/" element={<LandingPage />} />
         </Routes>
       </Content>
+      <PageFooter />
     </>
   );
 }

@@ -1,5 +1,5 @@
 /**
- * Copyright 2025 IBM Corp.
+ * Copyright 2025, 2026 IBM Corp.
  *
  * Licensed under the Apache License, Version 2.0 (the 'License');
  * you may not use this file except in compliance with the License.
@@ -34,7 +34,9 @@ let exporter = null;
 
 if (USE_PROMETHEUS) {
     debug_info('Creating Prometheus Exporter');
-    exporter = new PrometheusExporter({}, () => {
+    // The exporter binds to localhost by default, which the Prometheus
+    // container can't reach, so the host can be set from the environment.
+    exporter = new PrometheusExporter({host: process.env.PROMETHEUS_HOST || 'localhost'}, () => {
         debug_info(
             `prometheus scrape endpoint: http://localhost:${port}${endpoint}`,
         );

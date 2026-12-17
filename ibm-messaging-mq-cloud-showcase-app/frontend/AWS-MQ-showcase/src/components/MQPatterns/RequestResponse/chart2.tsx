@@ -16,7 +16,6 @@
 
 import { GroupedBarChart } from '@carbon/charts-react';
 import '@carbon/charts/styles.css';
-import '../shared/chart.scss';
 import { ScaleTypes } from '@carbon/charts';
 import type { BarChartOptions } from '@carbon/charts';
 import type { BarChartEntry } from '../../../types';

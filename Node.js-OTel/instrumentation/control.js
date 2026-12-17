@@ -1,5 +1,5 @@
 /**
- * Copyright 2025 IBM Corp.
+ * Copyright 2025, 2026 IBM Corp.
  *
  * Licensed under the Apache License, Version 2.0 (the 'License');
  * you may not use this file except in compliance with the License.
@@ -42,7 +42,7 @@ const {exporter} = require('./metrics');
 const sdk = new NodeSDK({
     traceExporter : traceExporter,
     instrumentations : [getNodeAutoInstrumentations()],
-    metricReader: exporter,
+    metricReaders: [exporter],
     autoDetectResources: true,
 
     resource : resourceFromAttributes({

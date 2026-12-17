@@ -17,15 +17,20 @@
 import { Grid, Column } from '@carbon/react';
 import './index.scss';
 import Flow from './map';
+import useStore from './store';
+import useQueueDepthPoller from '../../../hooks/useQueueDepthPoller';
 
-const RequestResponseIndex = () => (
-  <Grid condensed>
-    <Column md={8} lg={16} sm={4}>
-      <div className="flow-container">
-        <Flow />
-      </div>
-    </Column>
-  </Grid>
-);
+const RequestResponseIndex = () => {
+  useQueueDepthPoller(useStore);
+  return (
+    <Grid condensed>
+      <Column md={8} lg={16} sm={4}>
+        <div className="flow-container">
+          <Flow />
+        </div>
+      </Column>
+    </Grid>
+  );
+};
 
 export default RequestResponseIndex;

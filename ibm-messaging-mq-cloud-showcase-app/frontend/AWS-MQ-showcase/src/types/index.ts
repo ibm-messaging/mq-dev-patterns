@@ -208,15 +208,8 @@ export interface P2PStoreState extends BaseStoreState, DepthTrackingState {
 
 // ── PubSub store ─────────────────────────────────────────────────────────────
 
-export interface DataframeEntry {
-  group: string;
-  value: number;
-}
-
 export interface PubSubStoreState extends BaseStoreState {
-  dataframe: DataframeEntry[];
   updateTopicName: (id: string, inputText: string) => void;
-  setDataframeForChart: () => DataframeEntry[];
   deleteEdgeFromNode: (nodeId: string) => void;
   publisherSent: (publisherNodeId: string) => void;
   subscriberReceived: (subscriberNodeId: string) => void;
@@ -245,6 +238,13 @@ export interface RRStoreState extends BaseStoreState, DepthTrackingState {
 export interface LineChartEntry {
   group: string;
   time: number;
+  value: number;
+}
+
+// Point of the P2P depth-over-time line chart.
+export interface DepthSeriesEntry {
+  group: string;
+  date: Date;
   value: number;
 }
 

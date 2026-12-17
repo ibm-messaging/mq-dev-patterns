@@ -194,50 +194,6 @@ describe('PubSub store', () => {
     });
   });
 
-  describe('setDataframeForChart', () => {
-    it('counts the subscribers of each topic', () => {
-      expect(useStore.getState().setDataframeForChart()).toEqual([
-        { group: 'tickets/classic', value: 2 },
-        { group: 'tickets/VIP', value: 1 },
-        { group: 'tickets/#', value: 1 },
-      ]);
-    });
-
-    it('counts a new subscriber once it is connected', () => {
-      useStore.getState().addNode(makeSubscriber('50'));
-      useStore.getState().onConnect({
-        source: CLASSIC_TOPIC,
-        target: '50',
-        sourceHandle: null,
-        targetHandle: null,
-      });
-
-      expect(useStore.getState().setDataframeForChart()[0]).toEqual({
-        group: 'tickets/classic',
-        value: 3,
-      });
-    });
-
-    // The subscribers are 2 + 1 + 1 across the three topics.
-    it('does not count publishers', () => {
-      const total = useStore
-        .getState()
-        .setDataframeForChart()
-        .reduce((sum, entry) => sum + entry.value, 0);
-
-      expect(total).toBe(4);
-    });
-
-    it('reports 0 for a topic without subscribers', () => {
-      useStore.getState().addNode(makeTopic('50', 'news'));
-
-      expect(useStore.getState().setDataframeForChart()).toContainEqual({
-        group: 'news',
-        value: 0,
-      });
-    });
-  });
-
   describe('onConnect', () => {
     const connect = (source: string, target: string) =>
       useStore

@@ -17,7 +17,24 @@
 @use '../shared/flow';
 
 .chartSection {
-  margin-top: 100px;
+  margin-top: 50px;
+}
+
+// Fixed height so the page does not jump when the first data arrives.
+.chartFrame {
+  position: relative;
+  min-height: 400px;
+}
+
+.chartEmpty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--cds-text-secondary, #525252);
+  pointer-events: none;
 }
 
 .toaster-notification {

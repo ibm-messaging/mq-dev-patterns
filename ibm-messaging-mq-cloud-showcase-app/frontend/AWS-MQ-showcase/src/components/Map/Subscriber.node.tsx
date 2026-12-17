@@ -14,7 +14,7 @@
  * limitations under the License.
  **/
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Handle, Position } from '@xyflow/react';
 import type { NodeProps } from '@xyflow/react';
 import { TextInput } from '@carbon/react';
@@ -26,12 +26,8 @@ import { toast } from 'react-toastify';
 import { SUBSCRIBER_COLORS, HANDLE_COLORS } from '../../utils/colors';
 import type { ConsumerFlowNode, SubMessage } from '../../types';
 
-function between(min: number, max: number): number {
-  return Math.floor(Math.random() * (max - min) + min);
-}
-
 const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
-  const adapter = new APIAdapter();
+  const adapterRef = useRef(new APIAdapter());
   const animateConnection = useStore(
     (state) => state.changeEdgeAnimationFromNodeId
   );
@@ -46,46 +42,54 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
   );
   const [sessionCount, setSessionCount] = useState(0);
   const [isSubscribed, setIsSubscribed] = useState(false);
-  const [canSend, setCandSend] = useState(true);
   const [animationState, setAnimationState] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
+  const isFetchingRef = useRef(false);
 
-  const intervalTillTheLastMessage = between(1500, 3500);
+  const isSubscribedRef = useRef(isSubscribed);
+  useEffect(() => {
+    isSubscribedRef.current = isSubscribed;
+  }, [isSubscribed]);
+
+  const connectedQueueRef = useRef(data.connectedQueue);
+  useEffect(() => {
+    connectedQueueRef.current = data.connectedQueue;
+  }, [data.connectedQueue]);
+
+  const pollOnce = useCallback(async () => {
+    if (isFetchingRef.current) return;
+    if (!isSubscribedRef.current || !connectedQueueRef.current) return;
+    isFetchingRef.current = true;
+    try {
+      const _lastMessages = await adapterRef.current.getForSubFromAppId(
+        id,
+        connectedQueueRef.current
+      );
+
+      if (_lastMessages !== undefined) {
+        if (_lastMessages === -1) {
+          setIsSubscribed(true);
+          toast.success('Success on subscription');
+        } else {
+          setAnimationState(true);
+          animateConnection(id, true);
+          subscriberReceived(id);
+          setLastMessage(_lastMessages);
+          setSessionCount((prev) => prev + 1);
+        }
+      }
+    } catch (e) {
+      console.log(e);
+    } finally {
+      isFetchingRef.current = false;
+    }
+  }, [id, animateConnection, subscriberReceived]);
 
   useEffect(() => {
-    if (data.connectedQueue && isSubscribed) {
-      const interval = setInterval(async () => {
-        try {
-          if (canSend) {
-            setCandSend(false);
-            const _lastMessages = await adapter.getForSubFromAppId(
-              id,
-              data.connectedQueue
-            );
-            setCandSend(true);
-
-            if (_lastMessages !== undefined) {
-              if (_lastMessages === -1) {
-                setIsSubscribed(true);
-                toast.success('Success on subscription');
-              } else {
-                setAnimationState(true);
-                animateConnection(id, true);
-                subscriberReceived(id);
-                setLastMessage(_lastMessages);
-                setSessionCount((state) => state + 1);
-              }
-            }
-          }
-        } catch (e) {
-          // Let the next tick poll again; otherwise one failure stops polling.
-          setCandSend(true);
-          console.log(e);
-        }
-      }, intervalTillTheLastMessage);
-      return () => clearInterval(interval);
-    }
-  });
+    if (!data.connectedQueue || !isSubscribed) return;
+    const interval = setInterval(pollOnce, 2000);
+    return () => clearInterval(interval);
+  }, [isSubscribed, data.connectedQueue, pollOnce]);
 
   useEffect(() => {
     if (animationState) {
@@ -108,7 +112,7 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
 
   const unsub = () => {
     const promise = new Promise<void>((resolve, reject) => {
-      adapter
+      adapterRef.current
         .unsubscribe(id)
         .then(() => {
           resolve();
@@ -128,7 +132,7 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
 
   const subscribe = () => {
     const prom = new Promise<void>((resolve, reject) => {
-      adapter
+      adapterRef.current
         .subscribe(id, data.connectedQueue)
         .then(() => {
           resolve();

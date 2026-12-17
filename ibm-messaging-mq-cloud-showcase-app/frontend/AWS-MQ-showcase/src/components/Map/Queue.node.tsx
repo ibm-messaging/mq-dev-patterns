@@ -24,109 +24,67 @@ import {
   IbmMq,
   Information,
 } from '@carbon/react/icons';
-import APIAdapter from '../../adapters/API.adapter';
 import useP2PStore from '../MQPatterns/PointToPoint/store';
 import useRRStore from '../MQPatterns/RequestResponse/store';
 import NodeCard from './NodeCard';
 import QueueVisualizer from './QueueVisualizer';
-import { toast } from 'react-toastify';
 import { HANDLE_COLORS, QUEUE_COLORS } from '../../utils/colors';
-import type {
-  QueueFlowNode,
-  MQFlowEdge,
-  P2PStoreState,
-  RRStoreState,
-  QueueDepth,
-} from '../../types';
+import type { QueueFlowNode, P2PStoreState, RRStoreState } from '../../types';
 
 const FALLBACK_MAX_DEPTH = 5000;
 
-type QueueStoreSlice = Pick<
-  P2PStoreState | RRStoreState,
-  | 'updateQueueData'
-  | 'setNodeDepth'
-  | 'onDeleteNode'
-  | 'changeEdgeAnimationFromNodeId'
-  | 'edges'
-> & { localDepth: number | undefined };
+type QueueStoreSlice = Pick<P2PStoreState | RRStoreState, 'onDeleteNode'> & {
+  localDepth: number | undefined;
+  polledDepth: number;
+  maxDepth: number;
+};
 
-function useQueueStore(id: string): QueueStoreSlice {
+function useQueueStore(id: string, queueName: string): QueueStoreSlice {
   const p2pHasNode = useP2PStore((state) =>
     state.nodes.some((n) => n.id === id)
   );
 
-  const p2pUpdateQueueData = useP2PStore((state) => state.updateQueueData);
-  const p2pSetNodeDepth = useP2PStore((state) => state.setNodeDepth);
   const p2pDeleteMe = useP2PStore((state) => state.onDeleteNode);
-  const p2pAnimateEdge = useP2PStore(
-    (state) => state.changeEdgeAnimationFromNodeId
-  );
-  const p2pEdges = useP2PStore((state) => state.edges);
   const p2pLocalDepth = useP2PStore((state) => state.localDepths?.[id]);
-
-  const rrUpdateQueueData = useRRStore((state) => state.updateQueueData);
-  const rrSetNodeDepth = useRRStore((state) => state.setNodeDepth);
-  const rrDeleteMe = useRRStore((state) => state.onDeleteNode);
-  const rrAnimateEdge = useRRStore(
-    (state) => state.changeEdgeAnimationFromNodeId
+  const p2pPolledDepth = useP2PStore((state) => state.nodeDepths?.[id]);
+  const p2pMaxDepth = useP2PStore(
+    (state) => state.queueData.find((q) => q.name === queueName)?.maxDepth
   );
-  const rrEdges = useRRStore((state) => state.edges);
+
+  const rrDeleteMe = useRRStore((state) => state.onDeleteNode);
   const rrLocalDepth = useRRStore((state) => state.localDepths?.[id]);
+  const rrPolledDepth = useRRStore((state) => state.nodeDepths?.[id]);
+  const rrMaxDepth = useRRStore(
+    (state) => state.queueData.find((q) => q.name === queueName)?.maxDepth
+  );
 
   return p2pHasNode
     ? {
-        updateQueueData: p2pUpdateQueueData,
-        setNodeDepth: p2pSetNodeDepth,
         onDeleteNode: p2pDeleteMe,
-        changeEdgeAnimationFromNodeId: p2pAnimateEdge,
-        edges: p2pEdges,
         localDepth: p2pLocalDepth,
+        polledDepth: p2pPolledDepth ?? 0,
+        maxDepth: p2pMaxDepth ?? FALLBACK_MAX_DEPTH,
       }
     : {
-        updateQueueData: rrUpdateQueueData,
-        setNodeDepth: rrSetNodeDepth,
         onDeleteNode: rrDeleteMe,
-        changeEdgeAnimationFromNodeId: rrAnimateEdge,
-        edges: rrEdges,
         localDepth: rrLocalDepth,
+        polledDepth: rrPolledDepth ?? 0,
+        maxDepth: rrMaxDepth ?? FALLBACK_MAX_DEPTH,
       };
 }
 
 const QueueNode = ({ id, data, isConnectable }: NodeProps<QueueFlowNode>) => {
-  const adapter = useRef(new APIAdapter()).current;
-
   const {
-    updateQueueData,
-    setNodeDepth,
     onDeleteNode: deleteMe,
-    changeEdgeAnimationFromNodeId: animateEdge,
-    edges,
     localDepth,
-  } = useQueueStore(id);
+    polledDepth: currentDepth,
+    maxDepth,
+  } = useQueueStore(id, data.queueName);
 
-  const [currentDepth, setCurrentDepth] = useState(0);
-  const [maxDepth, setMaxDepth] = useState(FALLBACK_MAX_DEPTH);
   const displayDepth = localDepth !== undefined ? localDepth : currentDepth;
-  const prevDepthRef = useRef(0);
   const [landCount, setLandCount] = useState(0);
   const seenLandRef = useRef(0);
   const seenDrainRef = useRef(0);
-
-  const storeRef = useRef<{
-    updateQueueData: (data: QueueDepth[]) => void;
-    setNodeDepth: (nodeId: string, depth: number) => void;
-    animateEdge: (nodeId: string, state: boolean, isFromEdge?: boolean) => void;
-    edges: MQFlowEdge[];
-  }>({
-    updateQueueData,
-    setNodeDepth,
-    animateEdge,
-    edges,
-  });
-  storeRef.current.updateQueueData = updateQueueData;
-  storeRef.current.setNodeDepth = setNodeDepth;
-  storeRef.current.animateEdge = animateEdge;
-  storeRef.current.edges = edges;
 
   const [everLanded, setEverLanded] = useState(() => (data.landCount || 0) > 0);
   const [infoOpen, setInfoOpen] = useState(false);
@@ -172,58 +130,6 @@ const QueueNode = ({ id, data, isConnectable }: NodeProps<QueueFlowNode>) => {
       return !prev;
     });
   }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    const poll = async () => {
-      if (cancelled) return;
-      try {
-        const result = await adapter.getAllDepths(false);
-        if (!cancelled) {
-          if (!Number.isInteger(result)) {
-            const queueEntry = (result as QueueDepth[]).find(
-              (q) => q.name === data.queueName
-            );
-            if (queueEntry) {
-              const _lastDepth = queueEntry.depth;
-              if (queueEntry.maxDepth != null) {
-                setMaxDepth(queueEntry.maxDepth);
-              }
-              storeRef.current.updateQueueData(result as QueueDepth[]);
-              storeRef.current.setNodeDepth(id, _lastDepth);
-              if (_lastDepth < prevDepthRef.current) {
-                const outEdge = storeRef.current.edges.find(
-                  (e) => e.source === id
-                );
-                if (outEdge) {
-                  storeRef.current.animateEdge(outEdge.source, true);
-                  setTimeout(
-                    () => storeRef.current.animateEdge(outEdge.source, false),
-                    1000
-                  );
-                }
-              }
-              prevDepthRef.current = _lastDepth;
-              setCurrentDepth(_lastDepth);
-            }
-          } else if (result === 525) {
-            toast.error('The queue manager is not reachable.');
-          } else if (result === 505) {
-            toast.error('The backend server is not reachable.');
-          }
-        }
-      } catch (e) {
-        console.log(e);
-      }
-      if (!cancelled) setTimeout(poll, 3000);
-    };
-
-    setTimeout(poll, 3000);
-    return () => {
-      cancelled = true;
-    };
-  }, [adapter, id, data.queueName]);
 
   const handles = isTmpQueue ? (
     <>

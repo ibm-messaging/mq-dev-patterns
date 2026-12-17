@@ -34,7 +34,6 @@ const utils = new MapUtils();
 const useStore = create<PubSubStoreState>()((set, get) => ({
   nodes: initialNodes,
   edges: initialEdges,
-  dataframe: [],
 
   onNodesChange: (changes) => {
     set({
@@ -134,19 +133,6 @@ const useStore = create<PubSubStoreState>()((set, get) => ({
     set({
       nodes: patchNodeData(get().nodes, id, { queueName: inputText }),
     });
-  },
-
-  setDataframeForChart: () => {
-    // Each group is a specific topic
-    const { nodes } = get();
-    return nodes.filter(isQueueNode).map(({ data }) => ({
-      group: data.queueName,
-      value: nodes.filter(
-        (node) =>
-          node.data.role === 'Consumer' &&
-          node.data.connectedQueue === data.queueName
-      ).length,
-    }));
   },
 
   deleteEdgeFromNode: (nodeId) => {
