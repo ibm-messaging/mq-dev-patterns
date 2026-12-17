@@ -15,8 +15,7 @@
  **/
 
 import { ToastNotification } from '@carbon/react';
-import useNotification from '../hooks/useNotification';
-import './NotificationRegion.scss';
+import useNotification from '../../hooks/useNotification';
 
 const NotificationRegion = () => {
   const { notifications, dismiss } = useNotification();

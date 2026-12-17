@@ -72,7 +72,7 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
       if (_lastMessages !== undefined) {
         if (_lastMessages === -1) {
           setIsSubscribed(true);
-          notify('success', 'Success on subscription');
+          notify('success', 'Subscribed successfully');
         } else {
           setAnimationState(true);
           animateConnection(id, true);
@@ -107,7 +107,7 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
   useEffect(() => {
     if (isSubscribed && !hasToastedSubscribeRef.current) {
       hasToastedSubscribeRef.current = true;
-      notify('success', 'Success on subscribing');
+      notify('success', 'Subscribed successfully');
     }
   }, [isSubscribed]);
 

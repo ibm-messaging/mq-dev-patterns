@@ -185,7 +185,7 @@ describe('SubscriberNode', () => {
 
       expect(adapter.subscribe).toHaveBeenCalledTimes(1);
       expect(adapter.subscribe).toHaveBeenCalledWith(SUBSCRIBER_ID, TOPIC);
-      expect(notify).toHaveBeenCalledWith('success', 'Success on subscribing');
+      expect(notify).toHaveBeenCalledWith('success', 'Subscribed successfully');
     });
 
     it('does not subscribe without a connected topic', async () => {
@@ -230,7 +230,7 @@ describe('SubscriberNode', () => {
       ).toBeUndefined();
       expect(notify).not.toHaveBeenCalledWith(
         'success',
-        'Success on subscribing'
+        'Subscribed successfully'
       );
     });
   });
@@ -320,10 +320,8 @@ describe('SubscriberNode', () => {
       expect(screen.getByText(/Notifications received:/)).toHaveTextContent(
         'Notifications received: 0'
       );
-      expect(notify).not.toHaveBeenCalledWith(
-        'success',
-        'Success on subscription'
-      );
+      // Only the toast from the initial subscription. The poll adds none.
+      expect(notify).toHaveBeenCalledTimes(1);
     });
 
     // The answer -1 confirms the subscription. The count stays 0.
@@ -335,7 +333,7 @@ describe('SubscriberNode', () => {
 
       await advance(POLL_MS);
 
-      expect(notify).toHaveBeenCalledWith('success', 'Success on subscription');
+      expect(notify).toHaveBeenCalledWith('success', 'Subscribed successfully');
       expect(screen.getByText(/Notifications received:/)).toHaveTextContent(
         'Notifications received: 0'
       );
