@@ -15,11 +15,7 @@
  **/
 
 import { create } from 'zustand';
-import {
-  applyNodeChanges,
-  applyEdgeChanges,
-  reconnectEdge,
-} from '@xyflow/react';
+import { NodeChangeset, EdgeChangeset, reconnectEdge } from '@xyflow/react';
 import initialNodes from './nodes';
 import initialEdges from './edges';
 import MapUtils, {
@@ -36,14 +32,20 @@ const useStore = create<PubSubStoreState>()((set, get) => ({
   edges: initialEdges,
 
   onNodesChange: (changes) => {
+    const changeset = Array.isArray(changes)
+      ? new NodeChangeset(changes)
+      : changes;
     set({
-      nodes: applyNodeChanges(changes, get().nodes) as MQFlowNode[], // cast: applyNodeChanges returns Node[]; our nodes are MQFlowNode[] and are unchanged by the utility
+      nodes: changeset.applyTo(get().nodes) as MQFlowNode[],
     });
   },
 
   onEdgesChange: (changes) => {
+    const changeset = Array.isArray(changes)
+      ? new EdgeChangeset(changes)
+      : changes;
     set({
-      edges: applyEdgeChanges(changes, get().edges),
+      edges: changeset.applyTo(get().edges),
     });
   },
 

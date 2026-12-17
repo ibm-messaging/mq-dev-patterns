@@ -16,8 +16,8 @@
 
 import { create } from 'zustand';
 import {
-  applyNodeChanges,
-  applyEdgeChanges,
+  NodeChangeset,
+  EdgeChangeset,
   reconnectEdge,
   Position,
 } from '@xyflow/react';
@@ -126,14 +126,20 @@ const useStore = create<RRStoreState>()((set, get) => ({
   localDepths: {},
 
   onNodesChange: (changes) => {
+    const changeset = Array.isArray(changes)
+      ? new NodeChangeset(changes)
+      : changes;
     set({
-      nodes: applyNodeChanges(changes, get().nodes) as MQFlowNode[], // cast: applyNodeChanges returns Node[]; our nodes are MQFlowNode[] and are unchanged by the utility
+      nodes: changeset.applyTo(get().nodes) as MQFlowNode[],
     });
   },
 
   onEdgesChange: (changes) => {
+    const changeset = Array.isArray(changes)
+      ? new EdgeChangeset(changes)
+      : changes;
     set({
-      edges: applyEdgeChanges(changes, get().edges),
+      edges: changeset.applyTo(get().edges),
     });
   },
 
