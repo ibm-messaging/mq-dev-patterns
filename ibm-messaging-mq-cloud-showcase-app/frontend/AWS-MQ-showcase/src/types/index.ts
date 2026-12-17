@@ -21,6 +21,8 @@ import type {
   Connection,
   NodeChange,
   EdgeChange,
+  NodeChangeset,
+  EdgeChangeset,
 } from '@xyflow/react';
 
 // ── Node data payloads ──────────────────────────────────────────────────────
@@ -181,8 +183,10 @@ export interface DepthTrackingState {
 export interface BaseStoreState {
   nodes: MQFlowNode[];
   edges: MQFlowEdge[];
-  onNodesChange: (changes: NodeChange<Node>[]) => void;
-  onEdgesChange: (changes: EdgeChange<MQFlowEdge>[]) => void;
+  onNodesChange: (changes: NodeChangeset<Node> | NodeChange<Node>[]) => void;
+  onEdgesChange: (
+    changes: EdgeChangeset<MQFlowEdge> | EdgeChange<MQFlowEdge>[]
+  ) => void;
   onReconnect: (oldEdge: MQFlowEdge, connection: Connection) => void;
   onConnect: (connection: Connection) => void;
   onClick: (nodeId: string) => void;
