@@ -38,3 +38,6 @@ terraform/*.tfstate.*
 terraform/terraform.tfvars
 terraform/*.auto.tfvars
 terraform/crash.log
+
+tls.key
+tls.crt
