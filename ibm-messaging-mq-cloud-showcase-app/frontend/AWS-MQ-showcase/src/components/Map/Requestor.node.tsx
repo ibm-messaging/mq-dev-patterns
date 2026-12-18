@@ -23,7 +23,7 @@ import APIAdapter from '../../adapters/API.adapter';
 import useStore from '../MQPatterns/RequestResponse/store';
 import NodeCard from './NodeCard';
 import AppIcon from './AppIcon';
-import { toast } from 'react-toastify';
+import useNotification from '../../hooks/useNotification';
 import Cookies from 'js-cookie';
 import { NODE_HEADER_COLORS, HANDLE_COLORS } from '../../utils/colors';
 import type { ProducerFlowNode } from '../../types';
@@ -32,6 +32,7 @@ const { HEADER_BG_BLUE: HEADER_BG, HEADER_BORDER_BLUE: HEADER_BORDER } =
   NODE_HEADER_COLORS;
 
 const RequestorNode = ({ id, data }: NodeProps<ProducerFlowNode>) => {
+  const notify = useNotification((s) => s.notify);
   const adapter = new APIAdapter();
   const animateConnection = useStore(
     (state) => state.changeEdgeAnimationFromNodeId
@@ -76,7 +77,7 @@ const RequestorNode = ({ id, data }: NodeProps<ProducerFlowNode>) => {
             setIsWaitingForReply(false);
             _deleteTmpQueue(tmpQueueName!);
             setTmpQueueName(null);
-            toast.success('Response received successfully!');
+            notify('success', 'Response received successfully!');
           }
         });
       }, 2500);
@@ -99,7 +100,7 @@ const RequestorNode = ({ id, data }: NodeProps<ProducerFlowNode>) => {
       )
       .then((res) => {
         if (res !== -1 && res !== undefined) {
-          toast.success('The request has been sent!');
+          notify('success', 'The request has been sent!');
           const name = res._name;
           setTmpQueueName(name);
           setIsWaitingForReply(true);
