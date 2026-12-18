@@ -43,7 +43,7 @@ app = cdk.App()
 # TLS is off by default. Enable TLS between the backend and the queue manager with:
 # npx cdk deploy -c tls=true or set TLS=true in the root .env file.
 # Port 1414 stays closed to the internet(can only be opened for troubleshooting purposes with TLS enabled).
-tls_flag    = app.node.try_get_context('tls') or os.environ.get('TLS', 'false')
+tls_flag    = app.node.try_get_context('tls') or os.environ.get('TLS')
 tls_enabled = str(tls_flag).strip().lower() == 'true'
 
 # Port 1414 (MQ MQI) on the load balancer is closed by default. Open it for remote
@@ -53,7 +53,7 @@ tls_enabled = str(tls_flag).strip().lower() == 'true'
 remote_admin_flag = app.node.try_get_context('remote_admin') or os.environ.get('REMOTE_ADMIN', 'false')
 remote_admin      = str(remote_admin_flag).strip().lower() == 'true'
 if remote_admin:
-    if str(app.node.try_get_context('tls') or os.environ.get('TLS', '')).strip().lower() == 'false':
+    if str(tls_flag).strip().lower() == 'false':
         print(
             'WARNING: remote_admin=true was set together with tls=false. '
             'TLS is always enabled when port 1414 is exposed, so tls=false is ignored.',
