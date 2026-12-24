@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 cdk.out/
 cdk.context.json
+tls.key
+tls.crt
+*.pem
