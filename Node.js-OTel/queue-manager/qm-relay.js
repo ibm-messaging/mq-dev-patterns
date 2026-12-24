@@ -20,7 +20,7 @@ const debug_warn = require('debug')('mqsample:otel:qmr:warn');
 
 const opentelemetry = require('@opentelemetry/api');
 
-const {RelayConnection} = require('./relay-connection.js');
+const {MQConnection} = require('./connection.js');
 const {envSettings} = require('../settings/environment.js');
 const {constants} = require('../settings/constants.js');
 
@@ -66,16 +66,19 @@ class RelayInterface {
             },
             (span) => {
                 // Asynchronous functional logic starts here
-                conn = new RelayConnection(qmgrData);
+                conn = new MQConnection({...qmgrData, applName: constants.RELAY_APP_NAME});
 
                 return conn.connect()
                 .then(() => {
                     debug_info("Connection established");
-                    return conn.openQueues(data.fromQueue, data.toQueue);
+                    return conn.open(constants.GET, data.fromQueue);
+                })
+                .then(() => {
+                    return conn.openOutput(data.toQueue);
                 })
                 .then(() => {
                     debug_info("Queues opened");
-                    return conn.get();
+                    return conn.getMessage();
                 })
                 .then((message) => {
                     if (null === message) {
@@ -85,7 +88,7 @@ class RelayInterface {
                     debug_info(`Got a message from Queue ${data.fromQueue}, waiting ${data.wait} seconds`);
                     return this.#wait(data.wait)
                         .then(() => {
-                            return conn.put(message);
+                            return conn.putMessage(message, constants.RELAY_PROPERTY_KEY, constants.RELAY_APP_NAME);
                         })
                         .then(() => {
                             debug_info(`Put the message on Queue ${data.toQueue}`);
