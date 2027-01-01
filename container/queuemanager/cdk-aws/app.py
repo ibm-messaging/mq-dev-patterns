@@ -67,10 +67,54 @@ if is_deploy and (not (app_password or "").strip() or not (admin_password or "")
     )
     sys.exit(1)
 
+# TLS is off by default. Enable it with: -c tls=true  (or TLS=true in the environment).
+# It needs tls.crt and tls.key in this directory(project root cdk-aws/).
+tls_flag = app.node.try_get_context("tls") or os.environ.get("TLS")
+tls_enabled = str(tls_flag).strip().lower() == "true"
+
+#Port 1414 is closed by default. Open it for remote runmqsc / MQ clients with -c remote_admin=true
+#TLS is mandatory for remote_admin=true
+remote_admin_flag = app.node.try_get_context("remote_admin") or os.environ.get("REMOTE_ADMIN", "false")
+remote_admin = str(remote_admin_flag).strip().lower() == "true"
+if remote_admin:
+    if str(tls_flag).strip().lower() == "false":
+        print(
+            "WARNING: remote_admin=true was set together with tls=false. "
+            "TLS is always enabled when port 1414 is exposed, so tls=false is ignored.",
+            file=sys.stderr,
+        )
+    tls_enabled = True
+
+#Load the certificate and key. If TLS is requested (tls=true or remote_admin=true)
+tls_cert = tls_key = None
+if tls_enabled:
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    cert_path = os.path.join(base_dir, "tls.crt")
+    key_path = os.path.join(base_dir, "tls.key")
+    missing = [p for p in (cert_path, key_path) if not os.path.isfile(p)]
+    if missing:
+        print(
+            "Error: TLS is enabled (tls=true or remote_admin=true), but this file was not found: "
+            + ", ".join(missing) + "\n"
+            "Place tls.crt and tls.key in the cdk-aws/ directory, or deploy without -c tls=true / -c remote_admin=true.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    with open(cert_path) as f:
+        tls_cert = f.read()
+    with open(key_path) as f:
+        tls_key = f.read()
+
+# Port 1414 opens only with remote_admin=true. It always comes with TLS (checked above).
+expose_mqi = remote_admin
+
 # Target active AWS account and region from environment / AWS CLI configuration
 MqEcsCdkStack(
     app, "MqEcsCdkStack",
     mq_config=config,
+    tls_cert=tls_cert,
+    tls_key=tls_key,
+    expose_mqi=expose_mqi,
     env=cdk.Environment(
         account=os.getenv("CDK_DEFAULT_ACCOUNT"),
         region=os.getenv("CDK_DEFAULT_REGION", "us-west-1")

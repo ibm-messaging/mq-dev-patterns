@@ -17,15 +17,14 @@
 // Tests the Responder app node (Map/Responder.node.tsx) used in the
 // Request/Response pattern: the Idle/Listening state and the header toggle,
 // polling the request queue only while active, showing the incoming message
-// and its reply queue, sending the reply, and the error toast on failure.
+// and its reply queue, sending the reply, and the error notification on failure.
 // It also checks read errors, string answers, a message with no reply queue,
 // a read still in progress, and renaming and deleting the node.
-// The API adapter is mocked.
+// The API adapter and notification hook are mocked.
 
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactFlowProvider } from '@xyflow/react';
-import { toast } from 'react-toastify';
 import ResponderNode from './Responder.node';
 import useStore from '../MQPatterns/RequestResponse/store';
 import type { ConsumerFlowNode } from '../../types';
@@ -42,8 +41,10 @@ vi.mock('../../adapters/API.adapter', () => ({
   },
 }));
 
-vi.mock('react-toastify', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+const notify = vi.hoisted(() => vi.fn());
+
+vi.mock('../../hooks/useNotification', () => ({
+  default: (sel: (s: { notify: typeof notify }) => unknown) => sel({ notify }),
 }));
 
 const NODE_ID = 'responder-1';
@@ -80,8 +81,7 @@ describe('ResponderNode', () => {
     useStore.setState(useStore.getInitialState());
     dynPut.mockReset();
     getDyn.mockReset();
-    vi.mocked(toast.success).mockClear();
-    vi.mocked(toast.error).mockClear();
+    notify.mockClear();
   });
 
   afterEach(() => {
@@ -151,7 +151,8 @@ describe('ResponderNode', () => {
       NODE_ID,
       true
     );
-    expect(toast.success).toHaveBeenCalledWith(
+    expect(notify).toHaveBeenCalledWith(
+      'success',
       'Message received! It is time to reply!'
     );
     expect(await screen.findByText('Is Alice registered?')).toBeInTheDocument();
@@ -220,7 +221,7 @@ describe('ResponderNode', () => {
 
     expect(await screen.findByText('Ping')).toBeInTheDocument();
     expect(drawTmpConnection).not.toHaveBeenCalled();
-    expect(toast.success).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it('does not ask the queue again while the last read is still running', async () => {
@@ -285,7 +286,10 @@ describe('ResponderNode', () => {
       'amq.reply.7',
       NODE_ID
     );
-    expect(toast.success).toHaveBeenCalledWith('Your response has been sent!');
+    expect(notify).toHaveBeenCalledWith(
+      'success',
+      'Your response has been sent!'
+    );
     expect(screen.getByRole('textbox', { name: 'Reply message' })).toHaveValue(
       ''
     );
@@ -306,8 +310,12 @@ describe('ResponderNode', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Send reply' }));
 
-    expect(toast.error).toHaveBeenCalledWith('Error on sending your response.');
-    expect(toast.success).not.toHaveBeenCalledWith(
+    expect(notify).toHaveBeenCalledWith(
+      'error',
+      'Error on sending your response.'
+    );
+    expect(notify).not.toHaveBeenCalledWith(
+      'success',
       'Your response has been sent!'
     );
   });

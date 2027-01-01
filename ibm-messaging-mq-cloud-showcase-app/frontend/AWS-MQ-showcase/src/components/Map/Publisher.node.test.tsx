@@ -16,10 +16,10 @@
 
 // Tests the Publisher node (Map/Publisher.node.tsx). It checks the title and
 // content fields and the send button. It checks the message published to the
-// topic and the toast. It checks the 1 second animation and that a second send
-// is ignored while the first is pending, including a click after the animation
+// topic and the notification. It checks the 1 second animation and that a second
+// send is ignored while the first is pending, including a click after the animation
 // ends. It checks the delete button and the fallbacks used when the input refs
-// are missing. The API adapter, the toast library and the Carbon text fields
+// are missing. The API adapter, the notification hook and the Carbon text fields
 // are mocked.
 
 import { act, render, screen } from '@testing-library/react';
@@ -31,7 +31,7 @@ import useStore from '../MQPatterns/PubSub/store';
 import type { ProducerFlowNode } from '../../types';
 
 const adapter = vi.hoisted(() => ({ publish: vi.fn() }));
-const toast = vi.hoisted(() => ({ promise: vi.fn() }));
+const notify = vi.hoisted(() => vi.fn());
 // When false, the mocked inputs below do not hand their ref to the node.
 const inputRefs = vi.hoisted(() => ({ attach: true }));
 
@@ -58,14 +58,8 @@ vi.mock('../../adapters/API.adapter', () => ({
   },
 }));
 
-// The real toast.promise ignores a rejected promise. The mock does the same.
-vi.mock('react-toastify', () => ({
-  toast: {
-    promise: (promise: Promise<unknown>, messages: unknown) => {
-      toast.promise(messages);
-      promise.catch(() => {});
-    },
-  },
+vi.mock('../../hooks/useNotification', () => ({
+  default: (sel: (s: { notify: typeof notify }) => unknown) => sel({ notify }),
 }));
 
 const TOPIC = 'tickets/classic';
@@ -209,17 +203,18 @@ describe('PublisherNode', () => {
       );
     });
 
-    it('announces the notification with a toast', async () => {
+    it('announces the notification with a success notice', async () => {
       const user = userEvent.setup();
+      adapter.publish.mockResolvedValue({});
       renderPublisher();
 
       await user.click(getSendButton());
+      await flushPromises();
 
-      expect(toast.promise).toHaveBeenCalledWith({
-        pending: 'Sending your notification...',
-        success: 'Your notification has been sent with success',
-        error: 'Error on sending your notification',
-      });
+      expect(notify).toHaveBeenCalledWith(
+        'success',
+        'Your notification has been sent with success'
+      );
     });
 
     it('plays a message along the publisher edge once the broker accepted it', async () => {

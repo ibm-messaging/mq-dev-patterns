@@ -7,7 +7,8 @@
   "scripts": {
     "start": "DEBUG=mqsample:otel:* node app.js",
     "trace": "DEBUG=mqsample:otel:* node --require ./instrumentation/control.js app.js",
-    "export-trace": "USE_JAEGER=true USE_PROMETHEUS=true DEBUG=mqsample:otel:* node --require ./instrumentation/control.js app.js"
+    "export-trace": "USE_JAEGER=true USE_PROMETHEUS=true DEBUG=mqsample:otel:* node --require ./instrumentation/control.js app.js",
+    "relay": "USE_JAEGER=true DEBUG=mqsample:otel:* node --require ./instrumentation/control.js relay.js"
   },
   "engines": {
     "node": ">=22.15.0"

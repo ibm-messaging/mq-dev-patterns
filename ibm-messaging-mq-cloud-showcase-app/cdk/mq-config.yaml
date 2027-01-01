@@ -51,6 +51,8 @@ efs:
 secrets:
   appPasswordName: mqonaws/app-password
   adminPasswordName: mqonaws/admin-password
+  tlsCertName:       mqonaws/tls-cert
+  tlsKeyName:        mqonaws/tls-key
 
 logs:
   groupName: /ecs/mqonaws

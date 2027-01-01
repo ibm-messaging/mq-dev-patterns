@@ -18,12 +18,11 @@
 // Request/Response pattern: submitting a request, the waiting state while the
 // temporary reply queue is polled, the response shown once it arrives, the
 // error path when the request is rejected, and renaming and deleting the node.
-// The API adapter is mocked.
+// The API adapter and notification hook are mocked.
 
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ReactFlowProvider } from '@xyflow/react';
-import { toast } from 'react-toastify';
 import RequestorNode from './Requestor.node';
 import useStore from '../MQPatterns/RequestResponse/store';
 import type { ProducerFlowNode } from '../../types';
@@ -40,8 +39,10 @@ vi.mock('../../adapters/API.adapter', () => ({
   },
 }));
 
-vi.mock('react-toastify', () => ({
-  toast: { success: vi.fn(), error: vi.fn() },
+const notify = vi.hoisted(() => vi.fn());
+
+vi.mock('../../hooks/useNotification', () => ({
+  default: (sel: (s: { notify: typeof notify }) => unknown) => sel({ notify }),
 }));
 
 const NODE_ID = 'requestor-1';
@@ -78,8 +79,7 @@ describe('RequestorNode', () => {
     useStore.setState(useStore.getInitialState());
     dynPut.mockReset();
     getDyn.mockReset();
-    vi.mocked(toast.success).mockClear();
-    vi.mocked(toast.error).mockClear();
+    notify.mockClear();
   });
 
   afterEach(() => {
@@ -144,7 +144,10 @@ describe('RequestorNode', () => {
       NODE_ID,
       expect.anything()
     );
-    expect(toast.success).toHaveBeenCalledWith('The request has been sent!');
+    expect(notify).toHaveBeenCalledWith(
+      'success',
+      'The request has been sent!'
+    );
     expect(creteTmpQueue).toHaveBeenCalledWith('amq.reply.1', NODE_ID);
     expect(drawTmpConnection).toHaveBeenCalledWith(
       'DEV.QUEUE.3',
@@ -188,7 +191,7 @@ describe('RequestorNode', () => {
       screen.getByRole('button', { name: 'Submit request' })
     );
 
-    expect(toast.success).not.toHaveBeenCalled();
+    expect(notify).not.toHaveBeenCalled();
     expect(
       screen.getByRole('button', { name: 'Submit request' })
     ).toBeEnabled();
@@ -222,7 +225,8 @@ describe('RequestorNode', () => {
     });
 
     expect(await screen.findByText('42 EUR')).toBeInTheDocument();
-    expect(toast.success).toHaveBeenCalledWith(
+    expect(notify).toHaveBeenCalledWith(
+      'success',
       'Response received successfully!'
     );
     expect(deleteTmpQueue).toHaveBeenCalledWith('amq.reply.1');

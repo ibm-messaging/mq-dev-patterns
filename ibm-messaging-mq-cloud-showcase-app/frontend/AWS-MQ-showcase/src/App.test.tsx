@@ -15,8 +15,7 @@
  **/
 // Tests the top-level App shell: the header and landing page render on the
 // root route, page content sits in the main landmark, the footer sits outside
-// it, unknown routes render no page content, and the toast container is
-// mounted.
+// it, and unknown routes render no page content.
 
 import { screen } from '@testing-library/react';
 import { renderWithRouter } from './test/utils';
@@ -70,11 +69,5 @@ describe('App', () => {
     expect(
       screen.getByRole('banner', { name: 'IBM MQ showcase' })
     ).toBeInTheDocument();
-  });
-
-  it('mounts the toast container for notifications', () => {
-    const { container } = renderWithRouter(<App />, '/');
-
-    expect(container.querySelector('.Toastify')).toBeInTheDocument();
   });
 });

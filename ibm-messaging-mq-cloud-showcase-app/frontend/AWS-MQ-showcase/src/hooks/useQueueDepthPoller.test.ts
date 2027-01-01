@@ -15,10 +15,9 @@
  **/
 
 // Tests useQueueDepthPoller: polling, store writes, drain animation, error
-// toasts and cleanup. The API adapter and toasts are mocked.
+// notifications and cleanup. The API adapter and notification hook are mocked.
 
 import { act, renderHook } from '@testing-library/react';
-import { toast } from 'react-toastify';
 import useQueueDepthPoller, { POLL_INTERVAL_MS } from './useQueueDepthPoller';
 import useStore from '../components/MQPatterns/PointToPoint/store';
 
@@ -32,8 +31,13 @@ vi.mock('../adapters/API.adapter', () => ({
   },
 }));
 
-vi.mock('react-toastify', () => ({
-  toast: { error: vi.fn() },
+const notify = vi.hoisted(() => vi.fn().mockReturnValue('mock-error-id'));
+const dismiss = vi.hoisted(() => vi.fn());
+
+vi.mock('./useNotification', () => ({
+  default: (
+    sel: (s: { notify: typeof notify; dismiss: typeof dismiss }) => unknown
+  ) => sel({ notify, dismiss }),
 }));
 
 // Ids and names that match the default graph in the store.
@@ -163,32 +167,52 @@ describe('useQueueDepthPoller', () => {
   });
 
   describe('errors', () => {
-    it('shows a toast when the queue manager is not reachable', async () => {
+    it('shows a notification when the queue manager is not reachable', async () => {
       adapter.getAllDepths.mockResolvedValue(525);
       renderHook(() => useQueueDepthPoller(useStore));
 
       await advance(POLL_INTERVAL_MS);
 
-      expect(toast.error).toHaveBeenCalledWith(
+      expect(notify).toHaveBeenCalledWith(
+        'error',
         'The queue manager is not reachable.'
       );
     });
 
-    it('shows a toast when the backend is not reachable and keeps polling', async () => {
+    it('shows a notification when the backend is not reachable and keeps polling', async () => {
       adapter.getAllDepths.mockResolvedValueOnce(505);
       renderHook(() => useQueueDepthPoller(useStore));
 
       await advance(POLL_INTERVAL_MS);
-      expect(toast.error).toHaveBeenCalledWith(
+      expect(notify).toHaveBeenCalledWith(
+        'error',
         'The backend server is not reachable.'
       );
 
       adapter.getAllDepths.mockResolvedValue(depths(3));
       await advance(POLL_INTERVAL_MS);
-      expect(useStore.getState().nodeDepths[QUEUE_ID]).toBe(3);
+      expect(notify).toHaveBeenCalledWith('success', 'Backend connected.');
+      expect(dismiss).toHaveBeenCalledWith('mock-error-id');
     });
 
-    it('logs a thrown error without a toast and keeps polling', async () => {
+    it('shows a recovery notification once when the backend comes back after being unreachable', async () => {
+      adapter.getAllDepths
+        .mockResolvedValueOnce(505)
+        .mockResolvedValueOnce(505)
+        .mockResolvedValue(depths(1));
+      renderHook(() => useQueueDepthPoller(useStore));
+
+      await advance(POLL_INTERVAL_MS);
+      await advance(POLL_INTERVAL_MS);
+      await advance(POLL_INTERVAL_MS);
+
+      const successCalls = notify.mock.calls.filter(
+        ([kind, title]) => kind === 'success' && title === 'Backend connected.'
+      );
+      expect(successCalls).toHaveLength(1);
+    });
+
+    it('logs a thrown error without a notification and keeps polling', async () => {
       const log = vi.spyOn(console, 'log').mockImplementation(() => {});
       const error = new Error('boom');
       adapter.getAllDepths.mockRejectedValueOnce(error);
@@ -196,7 +220,7 @@ describe('useQueueDepthPoller', () => {
 
       await advance(POLL_INTERVAL_MS);
       expect(log).toHaveBeenCalledWith(error);
-      expect(toast.error).not.toHaveBeenCalled();
+      expect(notify).not.toHaveBeenCalled();
 
       adapter.getAllDepths.mockResolvedValue(depths(1));
       await advance(POLL_INTERVAL_MS);
