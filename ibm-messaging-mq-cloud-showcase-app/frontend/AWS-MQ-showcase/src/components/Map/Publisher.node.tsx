@@ -23,7 +23,7 @@ import APIAdapter from '../../adapters/API.adapter';
 import useStore from '../MQPatterns/PubSub/store';
 import NodeCard from './NodeCard';
 import AppIcon from './AppIcon';
-import { toast } from 'react-toastify';
+import useNotification from '../../hooks/useNotification';
 import { NODE_HEADER_COLORS, HANDLE_COLORS } from '../../utils/colors';
 import type { ProducerFlowNode } from '../../types';
 
@@ -32,6 +32,7 @@ const { HEADER_BG_BLUE: HEADER_BG, HEADER_BORDER_BLUE: HEADER_BORDER } =
 
 // R-Pub-2 (raised, not fixed): new APIAdapter() runs on every render.
 const PublisherNode = ({ id, data }: NodeProps<ProducerFlowNode>) => {
+  const notify = useNotification((s) => s.notify);
   const adapter = new APIAdapter();
   const animateConnection = useStore(
     (state) => state.changeEdgeAnimationFromNodeId
@@ -72,11 +73,11 @@ const PublisherNode = ({ id, data }: NodeProps<ProducerFlowNode>) => {
           });
       });
 
-      toast.promise(promise, {
-        pending: 'Sending your notification...',
-        success: 'Your notification has been sent with success',
-        error: 'Error on sending your notification',
-      });
+      promise
+        .then(() =>
+          notify('success', 'Your notification has been sent with success')
+        )
+        .catch(() => notify('error', 'Error on sending your notification'));
     }
   };
 

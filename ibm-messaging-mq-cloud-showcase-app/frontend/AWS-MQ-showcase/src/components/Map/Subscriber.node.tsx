@@ -22,12 +22,13 @@ import APIAdapter from '../../adapters/API.adapter';
 import useStore from '../MQPatterns/PubSub/store';
 import NodeCard from './NodeCard';
 import AppIcon from './AppIcon';
-import { toast } from 'react-toastify';
+import useNotification from '../../hooks/useNotification';
 import { SUBSCRIBER_COLORS, HANDLE_COLORS } from '../../utils/colors';
 import type { ConsumerFlowNode, SubMessage } from '../../types';
 
 const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
   const adapterRef = useRef(new APIAdapter());
+  const notify = useNotification((s) => s.notify);
   const animateConnection = useStore(
     (state) => state.changeEdgeAnimationFromNodeId
   );
@@ -45,6 +46,8 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
   const [animationState, setAnimationState] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
   const isFetchingRef = useRef(false);
+  const isSubscribingRef = useRef(false);
+  const hasToastedSubscribeRef = useRef(false);
 
   const isSubscribedRef = useRef(isSubscribed);
   useEffect(() => {
@@ -69,7 +72,7 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
       if (_lastMessages !== undefined) {
         if (_lastMessages === -1) {
           setIsSubscribed(true);
-          toast.success('Success on subscription');
+          notify('success', 'Subscribed successfully');
         } else {
           setAnimationState(true);
           animateConnection(id, true);
@@ -83,7 +86,7 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
     } finally {
       isFetchingRef.current = false;
     }
-  }, [id, animateConnection, subscriberReceived]);
+  }, [id, animateConnection, subscriberReceived, notify]);
 
   useEffect(() => {
     if (!data.connectedQueue || !isSubscribed) return;
@@ -102,6 +105,13 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
   }, [animationState]);
 
   useEffect(() => {
+    if (isSubscribed && !hasToastedSubscribeRef.current) {
+      hasToastedSubscribeRef.current = true;
+      notify('success', 'Subscribed successfully');
+    }
+  }, [isSubscribed]);
+
+  useEffect(() => {
     if (data.connectedQueue && data.subscriptionState !== 2) {
       subscribe();
     } else if (!data.connectedQueue || data.subscriptionState === 2) {
@@ -111,44 +121,33 @@ const SubscriberNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
   }, [data.connectedQueue, data.subscriptionState]);
 
   const unsub = () => {
-    const promise = new Promise<void>((resolve, reject) => {
-      adapterRef.current
-        .unsubscribe(id)
-        .then(() => {
-          resolve();
-          setIsSubscribed(false);
-        })
-        .catch(() => {
-          reject();
-          setIsSubscribed(false);
-        });
-    });
-    toast.promise(promise, {
-      pending: 'Waiting for unsubscribing',
-      success: 'Success on unsubscribing',
-      error: 'Error on unsubscribing',
-    });
+    isSubscribingRef.current = false;
+    hasToastedSubscribeRef.current = false;
+    adapterRef.current
+      .unsubscribe(id)
+      .then(() => {
+        setIsSubscribed(false);
+      })
+      .catch(() => {
+        setIsSubscribed(false);
+        notify('error', 'Error on unsubscribing');
+      });
   };
 
   const subscribe = () => {
-    const prom = new Promise<void>((resolve, reject) => {
-      adapterRef.current
-        .subscribe(id, data.connectedQueue)
-        .then(() => {
-          resolve();
-          setIsSubscribed(true);
-        })
-        .catch(() => {
-          reject();
-          _deleteEdgeDueToFailingSub(id);
-          setIsSubscribed(false);
-        });
-    });
-    toast.promise(prom, {
-      pending: 'Waiting for subscription',
-      success: 'Success on subscribing',
-      error: 'Error on subscribing',
-    });
+    if (isSubscribingRef.current) return;
+    isSubscribingRef.current = true;
+    adapterRef.current
+      .subscribe(id, data.connectedQueue)
+      .then(() => {
+        setIsSubscribed(true);
+      })
+      .catch(() => {
+        isSubscribingRef.current = false;
+        _deleteEdgeDueToFailingSub(id);
+        setIsSubscribed(false);
+        notify('error', 'Error on subscribing');
+      });
   };
 
   const deleteMe = () => {

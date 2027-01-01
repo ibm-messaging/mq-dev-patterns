@@ -76,6 +76,21 @@ The put messaging logic uses the configurable environment variable `ErrorSensiti
 ### get logic
 The get messaging logic pulls a set of messages and processes them as a group. For every damaged payload it finds it signals an exception to the trace, linking to the origin trace and span information that has been extracted from the context properties in the message.
 
+### relay logic
+The relay is a second application that sits between a `/put` and a `/get`. It gets one message from a queue, waits for a number of seconds, adds the message property `RelayedBy`, and puts the message on another queue. It runs inside its own `relay` span.
+
+The relay gets the message with the properties in a message handle, and puts it with a new handle. As the relay has an active span, the `ibmmq` binding adds a new `traceparent` property for that span. The `/get` trace that reads the message from the second queue then links back to the relay, and the relay links back to the `/put`.
+
+The relay takes four arguments, which are the queue manager, the queue to get from, the queue to put to, and the number of seconds to wait. For example, with the containers running, run this in the *mqapp* container:
+
+```
+npm run relay -- QM2 DEV.QUEUE.1 DEV.QUEUE.2 60
+```
+
+The get and the put are in one unit of work. If the relay fails, the message stays on the queue it was got from. The relay keeps the persistence of the message. Like `/get`, it reads messages of up to 1024 bytes, and a longer message is left on the queue.
+
+The relay does not return until the message has been put. It then waits a few seconds, so that the exporter can send its spans.
+
 ### Instrumentation
 The Otel instrumentation SDK is intialised and started in the file `instrumentation/control.js`. 
 

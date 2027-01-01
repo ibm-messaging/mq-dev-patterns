@@ -23,7 +23,7 @@ import APIAdapter from '../../adapters/API.adapter';
 import useStore from '../MQPatterns/RequestResponse/store';
 import NodeCard from './NodeCard';
 import AppIcon from './AppIcon';
-import { toast } from 'react-toastify';
+import useNotification from '../../hooks/useNotification';
 import Cookies from 'js-cookie';
 import {
   NODE_HEADER_COLORS,
@@ -40,6 +40,7 @@ const {
 } = NODE_HEADER_COLORS;
 
 const ResponderNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
+  const notify = useNotification((s) => s.notify);
   const adapter = new APIAdapter();
   const _onClick = useStore((state) => state.onClick);
   const deleteMe = useStore((state) => state.onDeleteNode);
@@ -92,7 +93,7 @@ const ResponderNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
               setReplyQueue(_replyQueue);
               if (_replyQueue) {
                 _drawTmpConnection(_replyQueue, id, true);
-                toast.success('Message received! It is time to reply!');
+                notify('success', 'Message received! It is time to reply!');
               }
               setSessionCount((s) => s + 1);
             }
@@ -114,10 +115,10 @@ const ResponderNode = ({ id, data }: NodeProps<ConsumerFlowNode>) => {
         setReplyQueue(undefined);
         setLastMessage(undefined);
         setResponseMessage('');
-        toast.success('Your response has been sent!');
+        notify('success', 'Your response has been sent!');
       })
       .catch(() => {
-        toast.error('Error on sending your response.');
+        notify('error', 'Error on sending your response.');
       });
   };
 

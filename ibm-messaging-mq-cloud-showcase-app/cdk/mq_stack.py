@@ -31,13 +31,17 @@ class MqShowcaseStack(cdk.Stack):
         construct_id: str,
         app_password: str,
         admin_password: str,
+        tls_cert: str,
+        tls_key: str,
         mq_config: dict,
+        expose_mqi: bool = False,
         **kwargs,
     ) -> None:
         super().__init__(scope, construct_id, **kwargs)
 
         self._cfg             = mq_config
-        secrets               = self._create_secrets(app_password, admin_password)
+        self._expose_mqi      = expose_mqi
+        secrets               = self._create_secrets(app_password, admin_password, tls_cert, tls_key)
         vpc                   = self._lookup_vpc()
         cluster, task_sg, \
         nlb_sg                = self._create_cluster_and_sg(vpc)
@@ -54,7 +58,7 @@ class MqShowcaseStack(cdk.Stack):
         self._add_outputs(nlb)
 
     #Secrets Manager
-    def _create_secrets(self, app_password: str, admin_password: str) -> dict:
+    def _create_secrets(self, app_password: str, admin_password: str, tls_cert: str, tls_key: str) -> dict:
         """Store MQ passwords in Secrets Manager.
         ECS injects them at task start — never stored as plaintext env vars."""
         sec = self._cfg['secrets']
@@ -72,7 +76,24 @@ class MqShowcaseStack(cdk.Stack):
             description='IBM MQ admin user password',
             removal_policy=cdk.RemovalPolicy.DESTROY,
         )
-        return {'app': app_secret, 'admin': admin_secret}
+        tls_cert_secret = tls_key_secret = None
+        if tls_cert and tls_key:
+            tls_cert_secret = secretsmanager.Secret(
+                self, 'MqTlsCertSecret',
+                secret_name=sec['tlsCertName'],
+                secret_string_value=cdk.SecretValue.unsafe_plain_text(tls_cert),
+                description='IBM MQ TLS certificate (PEM)',
+                removal_policy=cdk.RemovalPolicy.DESTROY,
+            )
+            tls_key_secret = secretsmanager.Secret(
+                self, 'MqTlsKeySecret',
+                secret_name=sec['tlsKeyName'],
+                secret_string_value=cdk.SecretValue.unsafe_plain_text(tls_key),
+                description='IBM MQ TLS private key (PEM)',
+                removal_policy=cdk.RemovalPolicy.DESTROY,
+            )
+        return {'app': app_secret, 'admin': admin_secret,
+                'tlsCert': tls_cert_secret, 'tlsKey': tls_key_secret}
 
     #VPC
     def _lookup_vpc(self) -> ec2.IVpc:
@@ -98,6 +119,10 @@ class MqShowcaseStack(cdk.Stack):
         )
         nlb_sg.add_ingress_rule(ec2.Peer.any_ipv4(), ec2.Port.tcp(80),   'Frontend HTTP')
         nlb_sg.add_ingress_rule(ec2.Peer.any_ipv4(), ec2.Port.tcp(9443), 'MQ Console HTTPS')
+        # Optional: expose MQ MQI port for external runmqsc access (e.g. macOS toolkit).
+        # Enabled only with:  npx cdk deploy -c remote_admin=true (which also turns TLS on)
+        if self._expose_mqi:
+            nlb_sg.add_ingress_rule(ec2.Peer.any_ipv4(), ec2.Port.tcp(1414), 'MQ MQI optional - external runmqsc / MQ client access')
         task_sg = ec2.SecurityGroup(
             self, 'MqTaskSg',
             vpc=vpc,
@@ -218,6 +243,9 @@ class MqShowcaseStack(cdk.Stack):
         file_system.grant_root_access(task_def.task_role)
         secrets['app'].grant_read(task_def.obtain_execution_role())
         secrets['admin'].grant_read(task_def.obtain_execution_role())
+        if secrets.get('tlsCert'):
+            secrets['tlsCert'].grant_read(task_def.obtain_execution_role())
+            secrets['tlsKey'].grant_read(task_def.obtain_execution_role())
 
         mq_container = self._add_mq_container(task_def, secrets, log_group)
         be_container = self._add_backend_container(task_def, secrets, backend_image, log_group, mq_container)
@@ -241,13 +269,25 @@ class MqShowcaseStack(cdk.Stack):
             memory_limit_mib=mq_cfg['memoryMiB'],
             essential=True,
             environment={
-                'LICENSE':      'accept',
-                'MQ_QMGR_NAME': mq_cfg['qmgrName'],
+                'LICENSE':          'accept',
+                'MQ_QMGR_NAME':     mq_cfg['qmgrName'],
+                **({'MQ_TLS_KEYSTORE': '/etc/mqm/pki/keys/mykey/tls'}
+                   if secrets.get('tlsCert') else {}),
             },
             secrets={
                 'MQ_APP_PASSWORD':   ecs.Secret.from_secrets_manager(secrets['app']),
                 'MQ_ADMIN_PASSWORD': ecs.Secret.from_secrets_manager(secrets['admin']),
+                **({'MQ_TLS_CERT': ecs.Secret.from_secrets_manager(secrets['tlsCert']),
+                    'MQ_TLS_KEY':  ecs.Secret.from_secrets_manager(secrets['tlsKey'])}
+                   if secrets.get('tlsCert') else {}),
             },
+            entry_point=[
+                "/bin/bash", "-c",
+                "mkdir -p /etc/mqm/pki/keys/mykey && "
+                "printf '%s' \"$MQ_TLS_CERT\" > /etc/mqm/pki/keys/mykey/tls.crt && "
+                "printf '%s' \"$MQ_TLS_KEY\"  > /etc/mqm/pki/keys/mykey/tls.key && "
+                "exec /usr/local/bin/runmqdevserver"
+            ] if secrets.get('tlsCert') else None,
             port_mappings=[
                 ecs.PortMapping(container_port=mq_cfg['ports']['mqi'],     protocol=ecs.Protocol.TCP),
                 ecs.PortMapping(container_port=mq_cfg['ports']['console'], protocol=ecs.Protocol.TCP),
@@ -285,6 +325,9 @@ class MqShowcaseStack(cdk.Stack):
                 'HOST':              'localhost',
                 'MQ_QMGR_PORT_MQI': str(mq_cfg['ports']['mqi']),
                 'MQ_QMGR_PORT_API': str(mq_cfg['ports']['console']),
+                **({'KEY_REPOSITORY': '/app/keys/clientkey',
+                    'CIPHER':         'ANY_TLS12_OR_HIGHER'}
+                   if secrets.get('tlsCert') else {}),
             },
             secrets={
                 'APP_PASSWORD':   ecs.Secret.from_secrets_manager(secrets['app']),
@@ -393,6 +436,24 @@ class MqShowcaseStack(cdk.Stack):
         )
         nlb.add_listener('MqConsoleListener', port=9443, protocol=elbv2.Protocol.TCP,
                          default_target_groups=[mq_tg])
+
+        # Optional: NLB listener on port 1414 for external runmqsc / MQ client access.
+        # Enabled only with:  npx cdk deploy -c remote_admin=true (which also turns TLS on)
+        if self._expose_mqi:
+            mqi_tg = elbv2.NetworkTargetGroup(
+                self, 'MqiTg',
+                vpc=vpc,
+                port=mq_cfg['ports']['mqi'],
+                protocol=elbv2.Protocol.TCP,
+                targets=[service.load_balancer_target(
+                    container_name='mq',
+                    container_port=mq_cfg['ports']['mqi'],
+                )],
+                health_check=elbv2.HealthCheck(protocol=elbv2.Protocol.TCP),
+            )
+            nlb.add_listener('MqiListener', port=mq_cfg['ports']['mqi'],
+                             protocol=elbv2.Protocol.TCP,
+                             default_target_groups=[mqi_tg])
 
     #Fargate Service
     def _create_service(
